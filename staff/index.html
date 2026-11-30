@@ -263,7 +263,7 @@ function startApp(){
   if (can('orders.view')) tabs.push(['orders','الطلبات']);
   if (can('stock.view')) tabs.push(['stock','المخزن']);
   if (can('settings.edit')) tabs.push(['settings','الإعدادات']);
-  if (can('owner')) tabs.push(['users','المستخدمين']);
+  if (can('users.manage')) tabs.push(['users','المستخدمين']);
   if (!tabs.length) { $('#tabs').classList.add('hidden'); $('#main').innerHTML = '<div class="card empty">حسابك لسه مالوش صلاحيات. كلّم الإدارة.</div>'; return; }
   $('#tabsIn').innerHTML = tabs.map(([k,l]) => `<button data-tab="${k}">${ICONS[k]}${l}</button>`).join('');
   $('#tabs').classList.remove('hidden');
@@ -609,9 +609,9 @@ function renderRoles(){
   box.querySelectorAll('[data-role]').forEach(b => b.onclick = () => roleForm(ROLES[+b.dataset.role]));
 }
 function roleForm(r){
-  const isNew = !r, lockedAdmin = r && r.perms.includes('admin') && !ME.owner;
-  if (lockedAdmin) { toast('الدور ده فيه صلاحية الأدمن، الحساب الرئيسي بس يقدر يعدّله'); return; }
-  const list = PERMS.filter(p => p.key !== 'admin' || ME.owner);
+  const BIG = ['admin','users.manage'], isNew = !r, lockedAdmin = r && r.perms.some(p => BIG.includes(p)) && !ME.owner;
+  if (lockedAdmin) { toast('الدور ده فيه صلاحيات حساسة، الحساب الرئيسي بس يقدر يعدّله'); return; }
+  const list = PERMS.filter(p => !BIG.includes(p.key) || ME.owner);
   const s = modal(`<h3>${isNew ? 'دور جديد' : 'تعديل دور ' + esc(r.name)}</h3>
     <div class="field"><label class="f">اسم الدور</label><input class="input" id="rn" value="${esc(r ? r.name : '')}" placeholder="مثلاً: ريسبشن"></div>
     <label class="f">صلاحيات الدور</label><div class="perms">${list.map(p => `<label><input type="checkbox" value="${p.key}" ${r && r.perms.includes(p.key) ? 'checked' : ''}>${esc(p.label)}</label>`).join('')}</div>
@@ -688,18 +688,22 @@ function renderUsers(){
   const label = k => (PERMS.find(p => p.key === k) || {}).label || k;
   $('#list').innerHTML = `<div class="ulist">${USERS.map(u => `<div class="card ${u.active?'':'off'}"><div class="u"><div class="avatar">${esc((u.name||u.username).trim().charAt(0))}</div>
     <div style="flex:1;min-width:0"><div class="name">${esc(u.name)} ${u.admin?'<span class="pill blue">أدمن</span>':''}${(u.roles||[]).map(r => `<span class="pill teal">${esc(r)}</span>`).join('')}${u.active?'':'<span class="pill" style="color:var(--danger)">موقوف</span>'}</div><div class="muted" dir="ltr" style="text-align:right">${esc(u.username)}</div></div>
-    <button class="btn ghost sm" data-eu="${esc(u.username)}">تعديل</button></div>
+    ${u.locked ? '' : `<button class="btn ghost sm" data-eu="${esc(u.username)}">تعديل</button>`}</div>
     ${u.owner ? '<p class="muted" style="margin:8px 0 0">كل الصلاحيات</p>' : u.admin ? '<p class="muted" style="margin:8px 0 0">كل الصلاحيات ما عدا المستخدمين</p>' : `<div class="meta">${u.perms.filter(p => !p.startsWith('role:')).map(p => `<span class="pill">${esc(label(p))}</span>`).join('') || (u.roles && u.roles.length ? '' : '<span class="muted">مالوش صلاحيات</span>')}</div>`}</div>`).join('')}</div>`;
   document.querySelectorAll('[data-eu]').forEach(b => b.onclick = () => userForm(USERS.find(u => u.username === b.dataset.eu)));
 }
 function userForm(u){
+  const BIG = ['admin','users.manage'];
+  const okPerm = k => ME.owner || (!BIG.includes(k) && ME.perms.includes(k));
+  const myRoles = ROLES.filter(r => ME.owner || r.perms.every(okPerm));
+  const myPerms = PERMS.filter(p => okPerm(p.key));
   const isNew = !u, owner = u && u.owner;
   const s = modal(`<h3>${isNew ? 'مستخدم جديد' : 'تعديل ' + esc(u.name)}</h3>
     <div class="field"><label class="f">الاسم</label><input class="input" id="un" value="${esc(u?u.name:'')}"></div>
     <div class="field"><label class="f">اسم المستخدم (إنجليزي)</label><input class="input" id="uu" dir="ltr" autocapitalize="none" value="${esc(u?u.username:'')}" ${isNew?'':'disabled'}></div>
     <div class="field"><label class="f">${isNew ? 'الباسورد (6 على الأقل)' : 'باسورد جديد (سيبه فاضي لو مش هتغيّره)'}</label><input class="input" id="up" type="text" dir="ltr" autocomplete="off"></div>
-    ${owner ? '<p class="muted">الحساب ده ليه كل الصلاحيات.</p>' : `${ROLES.length ? `<label class="f">الدور</label><div class="perms roles">${ROLES.map(r => `<label><input type="checkbox" value="role:${esc(r.name)}" ${u && u.perms.includes('role:' + r.name) ? 'checked' : ''}><span><b>${esc(r.name)}</b><small class="muted" style="display:block;font-size:12px;font-weight:600">${r.perms.map(permLabel).map(esc).join('، ') || 'مالوش صلاحيات'}</small></span></label>`).join('')}</div>
-      <label class="f" style="margin-top:10px">صلاحيات زيادة (غير اللي في الدور)</label>` : `<label class="f">الصلاحيات</label><p class="muted" style="margin:-4px 0 8px;font-size:13px">ممكن تعمل أدوار جاهزة من الإعدادات.</p>`}<div class="perms">${PERMS.map(p => `<label><input type="checkbox" value="${p.key}" ${u && u.perms.includes(p.key) ? 'checked' : ''}>${esc(p.label)}</label>`).join('')}</div>
+    ${owner ? '<p class="muted">الحساب ده ليه كل الصلاحيات.</p>' : `${myRoles.length ? `<label class="f">الدور</label><div class="perms roles">${myRoles.map(r => `<label><input type="checkbox" value="role:${esc(r.name)}" ${u && u.perms.includes('role:' + r.name) ? 'checked' : ''}><span><b>${esc(r.name)}</b><small class="muted" style="display:block;font-size:12px;font-weight:600">${r.perms.map(permLabel).map(esc).join('، ') || 'مالوش صلاحيات'}</small></span></label>`).join('')}</div>
+      <label class="f" style="margin-top:10px">صلاحيات زيادة (غير اللي في الدور)</label>` : `<label class="f">الصلاحيات</label><p class="muted" style="margin:-4px 0 8px;font-size:13px">ممكن تعمل أدوار جاهزة من الإعدادات.</p>`}<div class="perms">${myPerms.map(p => `<label><input type="checkbox" value="${p.key}" ${u && u.perms.includes(p.key) ? 'checked' : ''}>${esc(p.label)}</label>`).join('')}</div>
     <div class="perms" style="margin-top:10px"><label><input type="checkbox" id="ua" ${!u || u.active ? 'checked' : ''}>الحساب شغّال (شيل العلامة عشان توقفه)</label></div>`}
     <div id="e" class="err hidden"></div>
     <div class="row" style="margin-top:8px"><button class="btn grow" id="sv">حفظ</button>${!isNew && !owner ? '<button class="btn danger" id="rm">مسح</button>' : ''}<button class="btn ghost" onclick="closeModal()">إلغاء</button></div>`);
