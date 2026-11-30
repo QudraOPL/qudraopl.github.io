@@ -267,7 +267,10 @@ function startApp(){
   if (!tabs.length) { $('#tabs').classList.add('hidden'); $('#main').innerHTML = '<div class="card empty">حسابك لسه مالوش صلاحيات. كلّم الإدارة.</div>'; return; }
   $('#tabsIn').innerHTML = tabs.map(([k,l]) => `<button data-tab="${k}">${ICONS[k]}${l}</button>`).join('');
   $('#tabs').classList.remove('hidden');
-  $('#tabsIn').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); };
+  $('#tabsIn').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return;
+    if (b.dataset.tab === 'appts') AR = { mode:'all', from:'', to:'' };
+    if (b.dataset.tab === 'orders') OQ = { q:'', status:'' };
+    go(b.dataset.tab); };
   go(tabs.some(t => t[0] === VIEW) ? VIEW : tabs[0][0]);
   startPoll();
 }
@@ -342,22 +345,25 @@ async function loadDash(){
 }
 
 /* ═══ المواعيد ═══ */
-let AR = { mode:'today', from:'', to:'' };
+let AR = { mode:'all', from:'', to:'' };
 function rangeFor(mode){ const t = new Date(); const d = n => { const x = new Date(t); x.setDate(t.getDate()+n); return toYmd(x); };
-  return mode === 'today' ? [d(0), d(0)] : mode === 'tomorrow' ? [d(1), d(1)] : mode === 'week' ? [d(0), d(6)] : [AR.from, AR.to]; }
+  return mode === 'all' ? ['2000-01-01', '2100-12-31'] : mode === 'today' ? [d(0), d(0)] : mode === 'tomorrow' ? [d(1), d(1)] : mode === 'week' ? [d(0), d(6)] : [AR.from, AR.to]; }
 function stClass(s){ return /مؤكد|تم الحضور|تم الاستلام|جاهز/.test(s) ? 'st-ok' : /ملغي|لم يحضر/.test(s) ? 'st-bad' : 'st-wait'; }
 async function viewAppts(){
   const [from, to] = rangeFor(AR.mode);
   $('#main').innerHTML = `<div class="toolbar">
-    ${[['today','النهاردة'],['tomorrow','بكرة'],['week','الأسبوع']].map(([k,l]) => `<button class="chip ${AR.mode===k?'on':''}" data-m="${k}">${l}</button>`).join('')}
+    ${[['all','الكل'],['today','النهاردة'],['tomorrow','بكرة'],['week','الأسبوع']].map(([k,l]) => `<button class="chip ${AR.mode===k?'on':''}" data-m="${k}">${l}</button>`).join('')}
     <input type="date" class="date-in" id="pick" value="${AR.mode==='pick'?AR.from:''}"></div><div id="list"><div class="center"><span class="spinner"></span></div></div>`;
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { AR.mode = b.dataset.m; viewAppts(); });
   $('#pick').onchange = e => { if (!e.target.value) return; AR = { mode:'pick', from:e.target.value, to:e.target.value }; viewAppts(); };
   try {
     const r = await api('appts', { from, to });
-    if (!r.appts.length) { $('#list').innerHTML = '<div class="card empty">مفيش مواعيد في الفترة دي</div>'; return; }
-    let html = '', day = '';
-    r.appts.forEach(a => {
+    if (!r.appts.length) { $('#list').innerHTML = `<div class="card empty">${AR.mode === 'all' ? 'مفيش مواعيد لسه' : 'مفيش مواعيد في الفترة دي'}</div>`; return; }
+    let html = '', day = '', list = r.appts;
+    if (AR.mode === 'all') { const td = toYmd(new Date()), up = list.filter(a => a.date >= td), past = list.filter(a => a.date < td).reverse(); list = up.concat(past.map(a => (a.past = 1, a))); }
+    let pastShown = false;
+    list.forEach(a => {
+      if (a.past && !pastShown) { pastShown = true; html += `<div class="day-h" style="color:var(--muted);margin-top:24px">مواعيد فاتت</div>`; }
       if (a.date !== day) { day = a.date; html += `<div class="day-h">${fmtDay(day)}</div>`; }
       html += `<div class="card appt" data-ref="${esc(a.ref)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
         <div class="name">${esc(a.name)}</div><a class="tel" href="tel:${esc(a.phone)}">${esc(a.phone)}</a>
