@@ -199,7 +199,9 @@ const fmtDay = s => s ? new Intl.DateTimeFormat('ar-EG',{weekday:'long',day:'num
 const fmtTime = t => { if(!t) return ''; let [h,m] = t.split(':').map(Number); const pm = h >= 12; h = h % 12 || 12; return nf.format(h)+':'+String(m).padStart(2,'0').replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]); };
 const ampm = t => t && +t.split(':')[0] >= 12 ? 'م' : 'ص';
 const money = n => nf.format(Math.round(n||0)) + ' ج';
-const ss = { get(k){ try{return sessionStorage.getItem('qs.'+k)||'';}catch(e){return '';} }, set(k,v){ try{ v ? sessionStorage.setItem('qs.'+k,v) : sessionStorage.removeItem('qs.'+k);}catch(e){} } };
+// الدخول بيتحفظ على الجهاز لحد ما الموظف يدوس "خروج"
+const ss = { get(k){ try{ return localStorage.getItem('qs.'+k) || sessionStorage.getItem('qs.'+k) || ''; }catch(e){ return ''; } },
+  set(k,v){ try{ if (v) localStorage.setItem('qs.'+k,v); else localStorage.removeItem('qs.'+k); sessionStorage.removeItem('qs.'+k); }catch(e){} } };
 
 let TOKEN = ss.get('token'), ME = null, PERMS = [], VIEW = '';
 const can = p => !!ME && ME.perms.includes(p);
