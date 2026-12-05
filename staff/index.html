@@ -174,6 +174,9 @@ nav.tabs button.on{color:var(--navy);background:var(--bg)}
 .toast.act{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;width:max-content;max-width:94%}
 .toast.act span{white-space:nowrap}
 .toast.act button{border:0;border-radius:10px;background:#25D366;color:#063b1e;font:inherit;font-weight:800;font-size:13px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.lastby{display:block;font-size:12.5px;color:var(--muted);font-weight:600;margin-top:4px;background:none;border:0;padding:0;font-family:inherit;cursor:pointer;text-align:right}
+.lastby:hover{color:var(--blue)}
+.log-i b.act{color:var(--navy)}
 .late-i{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .late-i:first-of-type{border-top:0}
 </style>
@@ -269,6 +272,27 @@ function waModal(name, phone, msgs, def){
     <div class="grid2"><button class="btn ghost" onclick="closeModal()">إلغاء</button><button class="btn" id="wmGo" style="background:#25D366;color:#063b1e" ${num ? '' : 'disabled'}>فتح واتساب</button></div>`);
   s.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { s.querySelectorAll('[data-wm]').forEach(x => x.classList.toggle('on', x === b)); s.querySelector('#wmT').value = msgs[+b.dataset.wm][1]; });
   s.querySelector('#wmGo').onclick = () => { window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(s.querySelector('#wmT').value.trim()), '_blank'); closeModal(); };
+}
+/* ═══ سجل العمليات ═══ */
+function fmtStamp(s){ const [d, t] = String(s || '').split(' '); return d ? fmtDay(d) + (t ? ' ' + fmtTime(t) + ' ' + ampm(t) : '') : ''; }
+const lastByLine = (x, id) => x.lastBy ? `<button class="lastby" data-hist="${esc(id)}">✍️ آخر تعديل: ${esc(x.lastBy)} — ${esc(fmtStamp(x.lastAt))} <u>(السجل)</u></button>` : `<button class="lastby" data-hist="${esc(id)}">📜 السجل</button>`;
+const logItem = l => `<div class="log-i"><div class="row"><b class="grow act">${esc(l.action)}${l.target ? ` <span class="muted" dir="ltr" style="font-weight:700">${esc(l.target)}</span>` : ''}</b><span class="muted" style="font-size:12.5px">${esc(fmtStamp(l.at))}</span></div>
+  <div><b>${esc(l.by)}</b>${l.details ? ` — <span class="muted">${esc(l.details).replace(/\d{4}-\d{2}-\d{2}/g, d => fmtDay(d))}</span>` : ''}</div></div>`;
+async function showHistory(id){
+  const s = modal(`<h3>سجل <span dir="ltr">${esc(id)}</span></h3><div class="center"><span class="spinner"></span></div><button class="btn ghost block" onclick="closeModal()">قفل</button>`);
+  try { const r = await api('history', { id });
+    s.querySelector('.center').outerHTML = r.log.length ? `<div style="margin-bottom:12px">${r.log.map(logItem).join('')}</div>` : '<div class="empty">لسه مفيش حاجة متسجلة هنا</div>'; }
+  catch (e) { s.querySelector('.center').outerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+async function showActivity(){
+  const s = modal(`<h3>سجل العمليات</h3><p class="muted" style="margin:-6px 0 10px">آخر 200 عملية: مين عمل إيه وإمتى.</p>
+    <input class="input" id="actQ" placeholder="ابحث باسم موظف أو رقم حجز أو طلب" style="margin-bottom:10px">
+    <div id="actL"><div class="center"><span class="spinner"></span></div></div><button class="btn ghost block" onclick="closeModal()" style="margin-top:12px">قفل</button>`);
+  const load = async q => { try { const r = await api('activity', { q });
+      s.querySelector('#actL').innerHTML = r.log.length ? r.log.map(logItem).join('') : '<div class="empty">مفيش نتايج</div>'; }
+    catch (e) { s.querySelector('#actL').innerHTML = `<div class="err">${esc(e.message)}</div>`; } };
+  let t; s.querySelector('#actQ').oninput = e => { clearTimeout(t); t = setTimeout(() => load(e.target.value.trim()), 400); };
+  load('');
 }
 const waAppt = a => waModal(a.name, a.phone, apptMsgs(a), apptDefault(a));
 const waOrder = o => waModal(o.name, o.phone, orderMsgs(o), orderDefault(o));
@@ -424,6 +448,7 @@ async function viewAppts(){
         <div class="name">${esc(a.name)}</div><a class="tel" href="tel:${esc(a.phone)}">${esc(a.phone)}</a>
         <div class="meta"><span class="pill">${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}</div>
         ${a.notes?`<div class="muted">💬 ${esc(a.notes)}</div>`:''}
+        ${lastByLine(a, a.ref)}
         <div class="row" style="margin-top:6px">
           ${can('appts.status') ? `<select class="status-sel ${stClass(a.status)}" data-st="${esc(a.ref)}">${r.statuses.map(s => `<option ${s===a.status?'selected':''}>${esc(s)}</option>`).join('')}</select>` : `<span class="pill">${esc(a.status||'—')}</span>`}
           ${a.photos && can('photos.view') ? `<button class="btn ghost sm" data-ph="${esc(a.ref)}">📷 الصور (${nf.format(a.photos)})</button>` : ''}
@@ -433,6 +458,7 @@ async function viewAppts(){
     $('#list').innerHTML = html;
     const byRef = Object.fromEntries(r.appts.map(a => [a.ref, a]));
     document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => waAppt(byRef[b.dataset.wa]));
+    document.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => showHistory(b.dataset.hist));
     document.querySelectorAll('[data-st]').forEach(sel => { sel.dataset.prev = sel.value; sel.onchange = async () => {
       const v = sel.value; sel.disabled = true;
       try { const x = await api('setApptStatus', { ref: sel.dataset.st, status: v }); sel.dataset.prev = v; sel.className = 'status-sel ' + stClass(v);
@@ -470,6 +496,7 @@ async function loadOrders(){
       <a class="tel" href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
       ${can('orders.status') ? `<select class="status-sel ${stClass(o.status)}" data-ost="${esc(o.id)}"><option value="">—</option>${OSTAT.map(s => `<option ${s===o.status?'selected':''}>${esc(s)}</option>`).join('')}</select>` : `<span class="pill">${esc(o.status||'—')}</span>`}</div>
       <div class="meta">${o.type?`<span class="pill blue">${esc(o.type)}</span>`:''}${o.deliveryDate?`<span class="pill teal">الاستلام: ${fmtDay(o.deliveryDate)}</span>`:''}</div>
+      ${lastByLine(o, o.id)}
       ${o.cost !== undefined ? `<div class="money"><div>الإجمالي<b>${money(o.cost)}</b></div><div>المدفوع<b>${money(o.paid)}</b></div><div>الباقي<b>${money(o.remaining)}</b></div></div>` : ''}
       <div class="row" style="margin-top:8px"><button class="btn ghost sm" data-od="${esc(o.id)}">التفاصيل${can('orders.edit')||can('money.edit')?' والتعديل':''}</button>
         <button class="btn ghost sm wa" data-wo="${esc(o.id)}">${WA_ICON}واتساب</button></div></div>`).join('');
@@ -481,6 +508,7 @@ async function loadOrders(){
       catch (e) { if (e.message !== 'AUTH') toast(e.message); sel.value = sel.dataset.prev; } finally { sel.disabled = false; } }; });
     document.querySelectorAll('[data-od]').forEach(b => b.onclick = () => orderDetails(byId[b.dataset.od]));
     document.querySelectorAll('[data-wo]').forEach(b => b.onclick = () => waOrder(byId[b.dataset.wo]));
+    document.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => showHistory(b.dataset.hist));
   } catch (e) { if (e.message !== 'AUTH') $('#list').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 function orderDetails(o){
@@ -637,7 +665,7 @@ async function viewSettings(){
   $('#main').innerHTML = '<div class="center"><span class="spinner"></span></div>';
   try {
     const r = await api('settings');
-    $('#main').innerHTML = (can('admin') ? '<div id="rolesBox"></div>' : '') + `<div class="card"><h3 style="margin:0 0 4px">إعدادات الحجز والمركز</h3><p class="muted" style="margin:0 0 12px">القوايم بتتفصل بفاصلة (,). أي تعديل بيظهر في أبلكيشن المرضى على طول.</p>
+    $('#main').innerHTML = (can('admin') ? `<div class="card"><div class="row"><div class="grow"><h3 style="margin:0">سجل العمليات</h3><p class="muted" style="margin:2px 0 0">كل حاجة اتعملت في السيستم: مين عملها وإمتى.</p></div><button class="btn sm" id="actBtn">📜 افتح السجل</button></div></div><div id="rolesBox"></div>` : '') + `<div class="card"><h3 style="margin:0 0 4px">إعدادات الحجز والمركز</h3><p class="muted" style="margin:0 0 12px">القوايم بتتفصل بفاصلة (,). أي تعديل بيظهر في أبلكيشن المرضى على طول.</p>
       ${r.settings.map(x => x.key === HOLI_KEY
         ? `<div class="field"><label class="f">أيام الإجازة (غير الإجازة الأسبوعية)</label><input type="hidden" data-key="${esc(x.key)}" value="${esc(x.value)}">
            <button class="btn ghost block" id="holiBtn" type="button">📅 اختار أيام الإجازة من الكالندر</button><div class="meta" id="holiList"></div></div>`
@@ -648,6 +676,7 @@ async function viewSettings(){
       finally { busy($('#sv'), false); } };
     if ($('#holiBtn')) { showHoliList(); $('#holiBtn').onclick = holidayPicker; }
     if ($('#rolesBox')) loadRoles();
+    if ($('#actBtn')) $('#actBtn').onclick = showActivity;
   } catch (e) { if (e.message !== 'AUTH') $('#main').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
