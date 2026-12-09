@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>نداء قدرة</title>
-<meta name="claude:search" content="A staff paging app in Arabic: tap an employee's name and the device announces it aloud with a chime, asking them to come to a chosen room. Staff list, rooms and voice settings can be edited and are remembered on the device. Looks like a clean intercom panel in teal and deep blue. Also called a voice pager, PA announcer or نداء الموظفين.">
+<meta name="claude:search" content="A staff paging app in Arabic: tap an employee's name and the device announces it aloud with a chime, asking them to come to a chosen room. Staff list, rooms and voice settings can be edited and are remembered on the device. Looks like a clean intercom panel in teal and deep blue. One device taps a name to send the call; other devices set as speakers announce it. Also called a voice pager, PA announcer or نداء الموظفين.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -65,6 +65,32 @@ h2{font-size:20px;margin:0 0 12px}
 </header>
 
 <style>
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px}
+.modes button{background:var(--card);border:2px solid var(--line);font-size:17px;min-height:52px}
+.modes button.on{border-color:var(--blue);background:var(--blue);color:#fff}
+.lbox{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;text-align:center;display:grid;gap:14px}
+.lbox .big{background:var(--teal);color:#05304f;font-size:22px;min-height:72px;border-radius:16px}
+.st{display:inline-flex;align-items:center;gap:8px;font-weight:700;justify-content:center}
+.st i{width:12px;height:12px;border-radius:50%;background:#aab}
+.st.ok i{background:#19c37d;box-shadow:0 0 0 4px #19c37d33}
+.st.bad i{background:var(--red)}
+body.listen .callonly{display:none!important}
+body:not(.listen) .listenonly{display:none!important}
+.sent{color:#19c37d;font-weight:700}
+</style>
+<div class="wrap">
+  <nav class="modes" aria-label="وضع الجهاز">
+    <button data-m="call">📢 نادي (أنا بنادي)</button>
+    <button data-m="listen">🔊 سماعة (الجهاز ده بيسمّع)</button>
+  </nav>
+  <div class="lbox listenonly">
+    <div class="st" id="st"><i></i><span id="stTxt">السماعة مش شغالة</span></div>
+    <button class="big" id="startL">اضغط هنا عشان تشغّل السماعة</button>
+    <p class="muted" style="margin:0">سيب الصفحة دي مفتوحة والشاشة منوّرة، وعلّي صوت الجهاز. أي نداء يتبعت من أي جهاز تاني هيتقال هنا بصوت عالي.</p>
+  </div>
+</div>
+
+<style>
 .main{padding:22px 0}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
 .row label{flex:1 1 200px;font-size:14px;color:var(--mute)}
@@ -79,7 +105,7 @@ h2{font-size:20px;margin:0 0 12px}
 .emp .small button{flex:1;background:transparent;border:1px solid var(--line);font-weight:600;font-size:14px;min-height:40px}
 .empty{padding:28px;text-align:center;border:2px dashed var(--line);border-radius:16px;color:var(--mute)}
 </style>
-<main class="main wrap">
+<main class="main wrap callonly">
   <div class="row">
     <label>المكان المطلوب فيه
       <select id="place"></select>
@@ -109,7 +135,7 @@ form,.set{display:grid;gap:10px;padding-bottom:14px}
 .ck{display:flex;align-items:center;gap:8px}.ck input{width:22px;min-height:22px}
 </style>
 <section class="wrap panels">
-  <details id="addBox">
+  <details id="addBox" class="callonly">
     <summary>إضافة / تعديل موظف</summary>
     <form id="f">
       <input type="hidden" id="eid">
@@ -125,15 +151,15 @@ form,.set{display:grid;gap:10px;padding-bottom:14px}
     </form>
   </details>
 
-  <details>
+  <details class="callonly">
     <summary>نداء بكلام حر</summary>
     <div class="set">
       <input id="free" placeholder="مثلاً: الرجاء التوجه لغرفة الاجتماعات حالاً">
-      <button class="pri" id="freeBtn">انطق</button>
+      <button class="pri" id="freeBtn">ابعت النداء</button>
     </div>
   </details>
 
-  <details>
+  <details class="callonly">
     <summary>الأماكن</summary>
     <div class="set">
       <div class="chips" id="chips"></div>
@@ -150,6 +176,7 @@ form,.set{display:grid;gap:10px;padding-bottom:14px}
         <label class="muted">السرعة<select id="rate"><option value=".75">بطيء</option><option value=".9" selected>عادي</option><option value="1.05">سريع</option></select></label>
       </div>
       <label class="ck"><input type="checkbox" id="chime" checked> نغمة تنبيه قبل النداء</label>
+      <label class="ck callonly"><input type="checkbox" id="local"> انطق النداء على الجهاز ده كمان</label>
       <button class="ghost" id="test">جرّب الصوت</button>
     </div>
   </details>
@@ -184,7 +211,8 @@ let voices=[];
 function fillVoices(){
   if(!synth)return;
   voices=synth.getVoices();
-  const ar=voices.filter(v=>/^ar/i.test(v.lang));
+  const score=v=>(/ar-EG/i.test(v.lang)?4:0)+(/natural|online/i.test(v.name)?3:0)+(/google/i.test(v.name)?2:0);
+  const ar=voices.filter(v=>/^ar/i.test(v.lang)).sort((a,b)=>score(b)-score(a));
   const list=ar.length?ar:voices;
   $('#voice').innerHTML=list.map(v=>`<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
   if(cfg.voice&&list.some(v=>v.name===cfg.voice))$('#voice').value=cfg.voice;
@@ -243,6 +271,9 @@ function speak(text,name){
     if(i)queue.push(mk('. .',0));
     queue.push(mk(text,1));
   }
+  const firstU=queue.find(u=>u.volume>0);let t0=0;
+  firstU.addEventListener('start',()=>{t0=performance.now()});
+  firstU.addEventListener('end',()=>{if(t0&&performance.now()-t0<400&&text.length>8){synth.cancel();setLive(false);showErr('المتصفح ده مش بيعرف ينطق عربي بالصوت اللي على الجهاز (مشكلة معروفة في Chrome على الماك). افتح نفس الرابط من Microsoft Edge (فيه أصوات عربي مصري طبيعية) أو من Safari.')}});
   const endU=queue[queue.length-1];
   endU.onend=()=>setLive(false);
   endU.onerror=e=>{setLive(false);if(e.error!=='canceled'&&e.error!=='interrupted')showErr('الصوت مشتغلش ('+e.error+'). جرّب صوت تاني من إعدادات الصوت، أو افتح الصفحة من Chrome.')};
@@ -274,7 +305,7 @@ function renderLog(){
 $('#grid').addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;
   const id=+b.closest('.emp').dataset.id,e=staff.find(x=>x.id===id);if(!e)return;
-  if(b.dataset.a==='call'){liveId=id;speak(phrase(e,cfg.place),(e.title?e.title+' ':'')+e.name)}
+  if(b.dataset.a==='call'){liveId=id;call(phrase(e,cfg.place),(e.title?e.title+' ':'')+e.name)}
   if(b.dataset.a==='edit'){$('#eid').value=e.id;$('#ename').value=e.name;$('#etitle').value=e.title;$('#egender').value=e.g;$('#ejob').value=e.job;$('#saveBtn').textContent='حفظ التعديل';$('#addBox').open=true;$('#ename').focus()}
   if(b.dataset.a==='del'){
     if(b.dataset.sure){staff=staff.filter(x=>x.id!==id);save('staff',staff);renderGrid()}
@@ -297,17 +328,70 @@ $('#q').oninput=renderGrid;
 $('#place').onchange=()=>{cfg.place=$('#place').value;save('cfg',cfg)};
 $('#addPlace').onclick=()=>{const p=$('#newPlace').value.trim();if(p&&!places.includes(p)){places.push(p);save('places',places);$('#newPlace').value='';renderPlaces()}};
 $('#chips').onclick=ev=>{const b=ev.target.closest('button');if(!b||places.length<2)return;places.splice(+b.dataset.i,1);save('places',places);renderPlaces();save('cfg',cfg)};
+$('#local').checked=!!cfg.local;$('#local').onchange=()=>{cfg.local=$('#local').checked;save('cfg',cfg)};
 $('#rep').value=cfg.rep;$('#rate').value=cfg.rate;$('#chime').checked=cfg.chime;
 $('#rep').onchange=()=>{cfg.rep=+$('#rep').value;save('cfg',cfg)};
 $('#rate').onchange=()=>{cfg.rate=+$('#rate').value;save('cfg',cfg)};
 $('#chime').onchange=()=>{cfg.chime=$('#chime').checked;save('cfg',cfg)};
 $('#voice').onchange=()=>{cfg.voice=$('#voice').value;save('cfg',cfg)};
 $('#test').onclick=()=>{liveId=null;speak('تجربة الصوت، مركز قدرة للأطراف الصناعية','تجربة الصوت')};
-$('#freeBtn').onclick=()=>{const t=$('#free').value.trim();if(t){liveId=null;speak(t,'نداء عام')}};
-$('#again').onclick=()=>{if(last)speak(last.text,last.name)};
+$('#freeBtn').onclick=()=>{const t=$('#free').value.trim();if(t){liveId=null;call(t,'نداء عام');$('#free').value=''}};
+$('#again').onclick=()=>{if(last)(mode==='listen'?speak:call)(last.text,last.name)};
 $('#stop').onclick=()=>{if(synth)synth.cancel();setLive(false)};
 $('#clearLog').onclick=()=>{log=[];save('log',log);renderLog()};
 
+/* ---- النداء بين الأجهزة: يبعت ويستقبل عن طريق ntfy.sh ---- */
+const TOPIC='qudra-nedaa-k7x92mpq4z';
+const URL_='https://ntfy.sh/'+TOPIC;
+let mode=location.hash==='#listen'?'listen':location.hash==='#call'?'call':load('mode','call');
+function setMode(m){
+  mode=m;save('mode',m);
+  document.body.classList.toggle('listen',m==='listen');
+  document.querySelectorAll('.modes button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  if(location.hash!=='#'+m)history.replaceState(null,'','#'+m);
+  if(m!=='listen'&&es){es.close();es=null;setSt('','السماعة مش شغالة')}
+}
+document.querySelector('.modes').onclick=ev=>{const b=ev.target.closest('button');if(b)setMode(b.dataset.m)};
+
+function call(text,name){
+  if(mode==='listen'){speak(text,name);return}
+  last={text,name};
+  $('#nowLbl').textContent='جاري الإرسال…';$('#nowName').textContent=name;$('#nowText').textContent=text;
+  fetch(URL_,{method:'POST',body:JSON.stringify({t:text,n:name,id:Date.now()+'-'+Math.random().toString(36).slice(2,6)})})
+    .then(r=>{if(!r.ok)throw 0;$('#nowLbl').innerHTML='<span class="sent">✓ النداء اتبعت للسماعات</span>';$('#warn').style.display='none'})
+    .catch(()=>{$('#nowLbl').textContent='النداء متبعتش';showErr('النداء متبعتش. اتأكد إن الجهاز متوصل بالنت وجرّب تاني.')});
+  if(cfg.local)speak(text,name);
+  else{log.unshift({n:name,t:text,at:Date.now()});log=log.slice(0,40);save('log',log);renderLog()}
+}
+
+let es=null,seen=new Set(),wake=null;
+function setSt(c,t){$('#st').className='st '+c;$('#stTxt').textContent=t}
+function listen(){
+  if(es)es.close();
+  es=new EventSource(URL_+'/sse');
+  es.onopen=()=>setSt('ok','السماعة شغالة ومستنية النداءات');
+  es.onerror=()=>setSt('bad','النت فصل… بيحاول يتوصل تاني');
+  es.onmessage=ev=>{
+    let d;try{d=JSON.parse(ev.data)}catch(e){return}
+    if(d.event&&d.event!=='message')return;
+    let p;try{p=JSON.parse(d.message)}catch(e){p={t:String(d.message||''),n:String(d.message||'')}}
+    const key=p.id||d.id;if(seen.has(key))return;seen.add(key);
+    if(!p.t)return;
+    liveId=null;speak(String(p.t),String(p.n||p.t));
+    try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}
+  };
+}
+async function keepAwake(){try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen')}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mode==='listen'&&es)keepAwake()});
+$('#startL').onclick=()=>{
+  // أول ضغطة بتفتح الصوت في المتصفح، وبعدها النداءات تشتغل لوحدها
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();actx.resume()}catch(e){}
+  if(synth){const u=new SpeechSynthesisUtterance(' ');u.volume=0;synth.speak(u)}
+  keepAwake();listen();
+  $('#startL').textContent='السماعة شغالة ✓ (اضغط تاني لو وقفت)';
+};
+
+setMode(mode);
 renderPlaces();renderGrid();renderLog();
 }
 </script>
