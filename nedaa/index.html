@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>نداء قدرة</title>
+<meta name="claude:search" content="A staff paging app in Arabic: tap an employee's name and the device announces it aloud with a chime, asking them to come to a chosen room. Staff list, rooms and voice settings can be edited and are remembered on the device. Looks like a clean intercom panel in teal and deep blue. Also called a voice pager, PA announcer or نداء الموظفين.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, clinical, quick to use at a reception desk.
+   IDEA: a hospital intercom / paging panel.
+   PICTURE: the live "now calling" board with a pulsing speaker, plus big name buttons.
+   COLOUR and TYPE: Qudra navy #093c71 ground, teal #00dfbe accent, blue #3370e7 support; Cairo.
+   LAYOUT: board on top, name grid below, settings and log in folding panels. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f8fb,#07192e);--card:light-dark(#fff,#0d2747);--ink:light-dark(#0b2240,#e8f1fb);--mute:light-dark(#5b6f86,#9fb3c9);--line:light-dark(#dbe5ee,#1c3a60);--navy:#093c71;--teal:#00dfbe;--blue:#3370e7;--red:#e5484d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Cairo,Tahoma,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;font-weight:700}
+input,select{font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 12px;width:100%}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1100px;margin:0 auto;padding:0 max(4vw,14px)}
+h2{font-size:20px;margin:0 0 12px}
+.muted{color:var(--mute);font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--navy);color:#fff;padding:18px 0 26px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.bar h1{font-size:clamp(24px,4vw,34px);margin:0;line-height:1.1}
+.bar h1 span{color:var(--teal)}
+.board{margin-top:18px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:20px;align-items:center;background:linear-gradient(135deg,#0c4a8a,#093c71 60%);border:1px solid #1d5ea3;border-radius:22px;padding:22px}
+.spk{width:92px;height:92px;border-radius:50%;background:#062c55;display:grid;place-items:center;position:relative}
+.spk svg{width:48px;height:48px}
+.spk.on::before,.spk.on::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:3px solid var(--teal);animation:ring 1.4s ease-out infinite}
+.spk.on::after{animation-delay:.7s}
+@keyframes ring{from{opacity:.9;transform:scale(.9)}to{opacity:0;transform:scale(1.45)}}
+.now small{color:#9fd8ff;font-size:14px}
+.now b{display:block;font-size:clamp(26px,5vw,44px);line-height:1.15;text-wrap:balance}
+.now p{margin:4px 0 0;color:#cfe6ff}
+.stop{background:var(--red);color:#fff}
+.again{background:var(--teal);color:#05304f}
+.acts{display:flex;flex-direction:column;gap:8px}
+.warn{margin-top:12px;background:#fff3cd;color:#5c4400;border-radius:10px;padding:10px 14px;font-size:14px;display:none}
+@media(max-width:600px){.board{grid-template-columns:auto minmax(0,1fr)}.acts{grid-column:1/-1;flex-direction:row}.acts button{flex:1}.spk{width:70px;height:70px}}
+</style>
+<header class="top">
+  <div class="wrap">
+    <div class="bar">
+      <h1>نداء <span>قدرة</span></h1>
+      <span style="color:#b9d4f2;font-size:14px">مركز قدرة للأطراف الصناعية</span>
+    </div>
+    <div class="board">
+      <div class="spk" id="spk"><svg viewBox="0 0 24 24" fill="none" stroke="#00dfbe" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="#00dfbe33"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg></div>
+      <div class="now"><small id="nowLbl">جاهز للنداء</small><b id="nowName">اختار اسم من تحت</b><p id="nowText">هيتقال الاسم بصوت عالي ومعاه المكان</p></div>
+      <div class="acts"><button class="again" id="again">كرر النداء</button><button class="stop" id="stop">إيقاف</button></div>
+    </div>
+    <div class="warn" id="warn"></div>
+  </div>
+</header>
+
+<style>
+.main{padding:22px 0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:14px}
+.row label{flex:1 1 200px;font-size:14px;color:var(--mute)}
+.row label select,.row label input{margin-top:4px;color:var(--ink)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.emp{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;transition:border-color .2s}
+.emp.live{border-color:var(--teal);box-shadow:0 0 0 3px #00dfbe44}
+.emp .nm{font-size:19px;font-weight:800;line-height:1.25}
+.emp .jb{color:var(--mute);font-size:14px}
+.emp .call{background:var(--blue);color:#fff;font-size:17px;min-height:50px}
+.emp .small{display:flex;gap:6px}
+.emp .small button{flex:1;background:transparent;border:1px solid var(--line);font-weight:600;font-size:14px;min-height:40px}
+.empty{padding:28px;text-align:center;border:2px dashed var(--line);border-radius:16px;color:var(--mute)}
+</style>
+<main class="main wrap">
+  <div class="row">
+    <label>المكان المطلوب فيه
+      <select id="place"></select>
+    </label>
+    <label>بحث بالاسم
+      <input id="q" type="search" placeholder="اكتب جزء من الاسم">
+    </label>
+  </div>
+  <div class="grid" id="grid"></div>
+  <p class="muted" id="sampleNote">الأسماء دي أمثلة — امسحها وضيف موظفينك من "إضافة موظف".</p>
+</main>
+
+<style>
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;padding-bottom:40px}
+details{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 16px}
+summary{cursor:pointer;font-weight:800;font-size:17px;padding:10px 0;min-height:44px}
+form,.set{display:grid;gap:10px;padding-bottom:14px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.pri{background:var(--teal);color:#05304f}
+.ghost{background:transparent;border:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 12px;display:flex;align-items:center;gap:4px;font-size:14px}
+.chip button{min-height:28px;padding:0 8px;background:transparent;color:var(--red)}
+.log{list-style:none;margin:0;padding:0 0 14px;max-height:260px;overflow:auto}
+.log li{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:8px 0;font-size:14px}
+.log time{color:var(--mute);white-space:nowrap}
+.ck{display:flex;align-items:center;gap:8px}.ck input{width:22px;min-height:22px}
+</style>
+<section class="wrap panels">
+  <details id="addBox">
+    <summary>إضافة / تعديل موظف</summary>
+    <form id="f">
+      <input type="hidden" id="eid">
+      <input id="ename" placeholder="الاسم (زي: أحمد محمود)" required>
+      <div class="two">
+        <select id="etitle">
+          <option value="">بدون لقب</option><option>أستاذ</option><option>أستاذة</option><option>دكتور</option><option>دكتورة</option><option>مهندس</option><option>مهندسة</option><option>كابتن</option>
+        </select>
+        <select id="egender"><option value="m">ذكر (مطلوب)</option><option value="f">أنثى (مطلوبة)</option></select>
+      </div>
+      <input id="ejob" placeholder="الوظيفة (اختياري)">
+      <div class="two"><button class="pri" type="submit" id="saveBtn">حفظ</button><button class="ghost" type="button" id="cancel">إلغاء</button></div>
+    </form>
+  </details>
+
+  <details>
+    <summary>نداء بكلام حر</summary>
+    <div class="set">
+      <input id="free" placeholder="مثلاً: الرجاء التوجه لغرفة الاجتماعات حالاً">
+      <button class="pri" id="freeBtn">انطق</button>
+    </div>
+  </details>
+
+  <details>
+    <summary>الأماكن</summary>
+    <div class="set">
+      <div class="chips" id="chips"></div>
+      <div class="two"><input id="newPlace" placeholder="مكان جديد"><button class="ghost" id="addPlace">إضافة</button></div>
+    </div>
+  </details>
+
+  <details>
+    <summary>إعدادات الصوت</summary>
+    <div class="set">
+      <label class="muted">الصوت<select id="voice"></select></label>
+      <div class="two">
+        <label class="muted">عدد التكرار<select id="rep"><option>1</option><option selected>2</option><option>3</option></select></label>
+        <label class="muted">السرعة<select id="rate"><option value=".75">بطيء</option><option value=".9" selected>عادي</option><option value="1.05">سريع</option></select></label>
+      </div>
+      <label class="ck"><input type="checkbox" id="chime" checked> نغمة تنبيه قبل النداء</label>
+      <button class="ghost" id="test">جرّب الصوت</button>
+    </div>
+  </details>
+
+  <details open>
+    <summary>آخر النداءات</summary>
+    <ul class="log" id="log"></ul>
+    <button class="ghost" id="clearLog" style="margin-bottom:14px">مسح السجل</button>
+  </details>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const load=(k,d)=>{try{const v=localStorage.getItem('qn_'+k);return v?JSON.parse(v):d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem('qn_'+k,JSON.stringify(v))}catch(e){}};
+
+const SAMPLE=[
+ {id:1,name:'شيماء',title:'أستاذة',g:'f',job:'الاستقبال',sample:1},
+ {id:2,name:'أحمد',title:'دكتور',g:'m',job:'أخصائي أطراف',sample:1},
+ {id:3,name:'محمود',title:'مهندس',g:'m',job:'الورشة',sample:1},
+ {id:4,name:'مريم',title:'دكتورة',g:'f',job:'علاج طبيعي',sample:1}];
+let staff=load('staff',SAMPLE);
+let places=load('places',['الاستقبال','غرفة القياس','غرفة التدريب','الورشة','المكتب','الجنينة']);
+let cfg=load('cfg',{rep:2,rate:.9,chime:true,voice:'',place:'الاستقبال'});
+let log=load('log',[]);
+let last=null,liveId=null;
+
+const synth=window.speechSynthesis;
+let voices=[];
+function fillVoices(){
+  if(!synth)return;
+  voices=synth.getVoices();
+  const ar=voices.filter(v=>/^ar/i.test(v.lang));
+  const list=ar.length?ar:voices;
+  $('#voice').innerHTML=list.map(v=>`<option value="${esc(v.name)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
+  if(cfg.voice&&list.some(v=>v.name===cfg.voice))$('#voice').value=cfg.voice;
+  const w=$('#warn');
+  if(voices.length&&!ar.length){w.style.display='block';w.textContent='مفيش صوت عربي على الجهاز ده. على الماك: System Settings ← Accessibility ← Spoken Content ← System Voice ← Manage Voices ونزّل صوت عربي (Majed). أو افتح الصفحة من Chrome.'}
+  else w.style.display='none';
+}
+if(synth){fillVoices();synth.onvoiceschanged=fillVoices}
+else{const w=$('#warn');w.style.display='block';w.textContent='المتصفح ده مش بيدعم النطق. افتح الصفحة من Chrome أو Safari.'}
+
+let actx=null;
+function chime(){
+  return new Promise(res=>{
+    if(!cfg.chime)return res();
+    try{
+      actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+      const t=actx.currentTime;
+      [[659,0],[880,.22],[1047,.44]].forEach(([f,d])=>{
+        const o=actx.createOscillator(),g=actx.createGain();
+        o.type='sine';o.frequency.value=f;
+        g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(.35,t+d+.03);g.gain.exponentialRampToValueAtTime(.001,t+d+.6);
+        o.connect(g).connect(actx.destination);o.start(t+d);o.stop(t+d+.65);
+      });
+      setTimeout(res,1100);
+    }catch(e){res()}
+  });
+}
+
+function phrase(e,place){
+  const who=(e.title?e.title+' ':'')+e.name;
+  return `${who}، ${e.g==='f'?'مطلوبة':'مطلوب'} في ${place}`;
+}
+
+function showErr(m){const w=$('#warn');w.style.display='block';w.textContent=m}
+function setLive(on,name,text){
+  $('#spk').classList.toggle('on',on);
+  $('#nowLbl').textContent=on?'بينادي الآن':'آخر نداء';
+  if(name!=null)$('#nowName').textContent=name;
+  if(text!=null)$('#nowText').textContent=text;
+  document.querySelectorAll('.emp').forEach(c=>c.classList.toggle('live',on&&+c.dataset.id===liveId));
+}
+
+let queue=[];
+function speak(text,name){
+  if(!synth)return;
+  synth.cancel();synth.resume();
+  last={text,name};
+  setLive(true,name,text);
+  if(!voices.length)voices=synth.getVoices();
+  const v=voices.find(x=>x.name===$('#voice').value)||voices.find(x=>/^ar/i.test(x.lang));
+  const mk=(t,vol)=>{const u=new SpeechSynthesisUtterance(t);u.lang=v?v.lang:'ar-SA';if(v)u.voice=v;u.rate=+cfg.rate;u.volume=vol;return u};
+  queue=[];
+  // speak inside the click itself (browsers block speech after a delay); chime plays meanwhile
+  if(cfg.chime){chime();const pad=mk('. . .',0);pad.rate=.6;queue.push(pad)}
+  for(let i=0;i<cfg.rep;i++){
+    if(i)queue.push(mk('. .',0));
+    queue.push(mk(text,1));
+  }
+  const endU=queue[queue.length-1];
+  endU.onend=()=>setLive(false);
+  endU.onerror=e=>{setLive(false);if(e.error!=='canceled'&&e.error!=='interrupted')showErr('الصوت مشتغلش ('+e.error+'). جرّب صوت تاني من إعدادات الصوت، أو افتح الصفحة من Chrome.')};
+  queue.forEach(u=>synth.speak(u));
+  setTimeout(()=>{if(!synth.speaking&&!synth.pending&&$('#spk').classList.contains('on')){setLive(false);showErr('المتصفح منطقش حاجة. اتأكد إن صوت الجهاز عالي، وجرّب تختار صوت تاني من "إعدادات الصوت".')}},2500);
+  log.unshift({n:name,t:text,at:Date.now()});log=log.slice(0,40);save('log',log);renderLog();
+}
+
+function renderGrid(){
+  const q=$('#q').value.trim();
+  const list=staff.filter(e=>!q||(e.name+e.title+e.job).includes(q));
+  $('#grid').innerHTML=list.length?list.map(e=>`<div class="emp" data-id="${e.id}">
+    <div><div class="nm">${esc((e.title?e.title+' ':'')+e.name)}</div><div class="jb">${esc(e.job||'—')}</div></div>
+    <button class="call" data-a="call">📢 نادِ</button>
+    <div class="small"><button data-a="edit">تعديل</button><button data-a="del">حذف</button></div></div>`).join('')
+    :`<div class="empty">${staff.length?'مفيش اسم مطابق للبحث':'لسه مفيش موظفين — ضيف أول واحد من "إضافة موظف"'}</div>`;
+  $('#sampleNote').style.display=staff.some(e=>e.sample)?'block':'none';
+}
+function renderPlaces(){
+  if(!places.includes(cfg.place))cfg.place=places[0]||'';
+  $('#place').innerHTML=places.map(p=>`<option>${esc(p)}</option>`).join('');
+  $('#place').value=cfg.place;
+  $('#chips').innerHTML=places.map((p,i)=>`<span class="chip">${esc(p)}<button data-i="${i}" aria-label="حذف">✕</button></span>`).join('');
+}
+function renderLog(){
+  $('#log').innerHTML=log.length?log.map(l=>`<li><span>${esc(l.t)}</span><time>${new Date(l.at).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})}</time></li>`).join(''):'<li class="muted">لسه مفيش نداءات</li>';
+}
+
+$('#grid').addEventListener('click',ev=>{
+  const b=ev.target.closest('button');if(!b)return;
+  const id=+b.closest('.emp').dataset.id,e=staff.find(x=>x.id===id);if(!e)return;
+  if(b.dataset.a==='call'){liveId=id;speak(phrase(e,cfg.place),(e.title?e.title+' ':'')+e.name)}
+  if(b.dataset.a==='edit'){$('#eid').value=e.id;$('#ename').value=e.name;$('#etitle').value=e.title;$('#egender').value=e.g;$('#ejob').value=e.job;$('#saveBtn').textContent='حفظ التعديل';$('#addBox').open=true;$('#ename').focus()}
+  if(b.dataset.a==='del'){
+    if(b.dataset.sure){staff=staff.filter(x=>x.id!==id);save('staff',staff);renderGrid()}
+    else{b.dataset.sure=1;b.textContent='متأكد؟';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='حذف'}},2500)}
+  }
+});
+function resetForm(){$('#f').reset();$('#eid').value='';$('#saveBtn').textContent='حفظ'}
+$('#f').addEventListener('submit',ev=>{
+  ev.preventDefault();
+  const name=$('#ename').value.trim();if(!name)return;
+  const d={name,title:$('#etitle').value,g:$('#egender').value,job:$('#ejob').value.trim()};
+  const id=+$('#eid').value;
+  if(id){const e=staff.find(x=>x.id===id);Object.assign(e,d);delete e.sample}
+  else staff.push({id:Date.now(),...d});
+  save('staff',staff);resetForm();renderGrid();
+});
+$('#cancel').onclick=resetForm;
+$('#etitle').onchange=()=>{const t=$('#etitle').value;if(t)$('#egender').value=/ة$/.test(t)?'f':'m'};
+$('#q').oninput=renderGrid;
+$('#place').onchange=()=>{cfg.place=$('#place').value;save('cfg',cfg)};
+$('#addPlace').onclick=()=>{const p=$('#newPlace').value.trim();if(p&&!places.includes(p)){places.push(p);save('places',places);$('#newPlace').value='';renderPlaces()}};
+$('#chips').onclick=ev=>{const b=ev.target.closest('button');if(!b||places.length<2)return;places.splice(+b.dataset.i,1);save('places',places);renderPlaces();save('cfg',cfg)};
+$('#rep').value=cfg.rep;$('#rate').value=cfg.rate;$('#chime').checked=cfg.chime;
+$('#rep').onchange=()=>{cfg.rep=+$('#rep').value;save('cfg',cfg)};
+$('#rate').onchange=()=>{cfg.rate=+$('#rate').value;save('cfg',cfg)};
+$('#chime').onchange=()=>{cfg.chime=$('#chime').checked;save('cfg',cfg)};
+$('#voice').onchange=()=>{cfg.voice=$('#voice').value;save('cfg',cfg)};
+$('#test').onclick=()=>{liveId=null;speak('تجربة الصوت، مركز قدرة للأطراف الصناعية','تجربة الصوت')};
+$('#freeBtn').onclick=()=>{const t=$('#free').value.trim();if(t){liveId=null;speak(t,'نداء عام')}};
+$('#again').onclick=()=>{if(last)speak(last.text,last.name)};
+$('#stop').onclick=()=>{if(synth)synth.cancel();setLive(false)};
+$('#clearLog').onclick=()=>{log=[];save('log',log);renderLog()};
+
+renderPlaces();renderGrid();renderLog();
+}
+</script>
+</body>
+</html>
