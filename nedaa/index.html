@@ -115,7 +115,7 @@ body:not(.listen) .listenonly{display:none!important}
     </label>
   </div>
   <div class="grid" id="grid"></div>
-  <p class="muted" id="sampleNote">الأسماء دي أمثلة — امسحها وضيف موظفينك من "إضافة موظف".</p>
+  <p class="muted" id="sampleNote">الأسماء دي أمثلة — امسحها وضيف موظفينك من "إضافة موظف". القائمة بتتحفظ أونلاين وبتظهر على كل الأجهزة.</p>
 </main>
 
 <style>
@@ -308,7 +308,7 @@ $('#grid').addEventListener('click',ev=>{
   if(b.dataset.a==='call'){liveId=id;call(phrase(e,cfg.place),(e.title?e.title+' ':'')+e.name)}
   if(b.dataset.a==='edit'){$('#eid').value=e.id;$('#ename').value=e.name;$('#etitle').value=e.title;$('#egender').value=e.g;$('#ejob').value=e.job;$('#saveBtn').textContent='حفظ التعديل';$('#addBox').open=true;$('#ename').focus()}
   if(b.dataset.a==='del'){
-    if(b.dataset.sure){staff=staff.filter(x=>x.id!==id);save('staff',staff);renderGrid()}
+    if(b.dataset.sure){staff=staff.filter(x=>x.id!==id);pushData();renderGrid()}
     else{b.dataset.sure=1;b.textContent='متأكد؟';setTimeout(()=>{if(b.isConnected){delete b.dataset.sure;b.textContent='حذف'}},2500)}
   }
 });
@@ -320,14 +320,14 @@ $('#f').addEventListener('submit',ev=>{
   const id=+$('#eid').value;
   if(id){const e=staff.find(x=>x.id===id);Object.assign(e,d);delete e.sample}
   else staff.push({id:Date.now(),...d});
-  save('staff',staff);resetForm();renderGrid();
+  pushData();resetForm();renderGrid();
 });
 $('#cancel').onclick=resetForm;
 $('#etitle').onchange=()=>{const t=$('#etitle').value;if(t)$('#egender').value=/ة$/.test(t)?'f':'m'};
 $('#q').oninput=renderGrid;
 $('#place').onchange=()=>{cfg.place=$('#place').value;save('cfg',cfg)};
-$('#addPlace').onclick=()=>{const p=$('#newPlace').value.trim();if(p&&!places.includes(p)){places.push(p);save('places',places);$('#newPlace').value='';renderPlaces()}};
-$('#chips').onclick=ev=>{const b=ev.target.closest('button');if(!b||places.length<2)return;places.splice(+b.dataset.i,1);save('places',places);renderPlaces();save('cfg',cfg)};
+$('#addPlace').onclick=()=>{const p=$('#newPlace').value.trim();if(p&&!places.includes(p)){places.push(p);pushData();$('#newPlace').value='';renderPlaces()}};
+$('#chips').onclick=ev=>{const b=ev.target.closest('button');if(!b||places.length<2)return;places.splice(+b.dataset.i,1);pushData();renderPlaces();save('cfg',cfg)};
 $('#local').checked=!!cfg.local;$('#local').onchange=()=>{cfg.local=$('#local').checked;save('cfg',cfg)};
 $('#rep').value=cfg.rep;$('#rate').value=cfg.rate;$('#chime').checked=cfg.chime;
 $('#rep').onchange=()=>{cfg.rep=+$('#rep').value;save('cfg',cfg)};
@@ -340,9 +340,8 @@ $('#again').onclick=()=>{if(last)(mode==='listen'?speak:call)(last.text,last.nam
 $('#stop').onclick=()=>{if(synth)synth.cancel();setLive(false)};
 $('#clearLog').onclick=()=>{log=[];save('log',log);renderLog()};
 
-/* ---- النداء بين الأجهزة: يبعت ويستقبل عن طريق ntfy.sh ---- */
-const TOPIC='qudra-nedaa-k7x92mpq4z';
-const URL_='https://ntfy.sh/'+TOPIC;
+/* ---- النداء والقائمة المشتركة بين الأجهزة: عن طريق Firebase Realtime Database ---- */
+const DB='https://qudra-nedaa-default-rtdb.europe-west1.firebasedatabase.app/nedaa';
 let mode=location.hash==='#listen'?'listen':location.hash==='#call'?'call':load('mode','call');
 function setMode(m){
   mode=m;save('mode',m);
@@ -357,29 +356,59 @@ function call(text,name){
   if(mode==='listen'){speak(text,name);return}
   last={text,name};
   $('#nowLbl').textContent='جاري الإرسال…';$('#nowName').textContent=name;$('#nowText').textContent=text;
-  fetch(URL_,{method:'POST',body:JSON.stringify({t:text,n:name,id:Date.now()+'-'+Math.random().toString(36).slice(2,6)})})
-    .then(r=>{if(!r.ok)throw 0;$('#nowLbl').innerHTML='<span class="sent">✓ النداء اتبعت للسماعات</span>';$('#warn').style.display='none'})
-    .catch(()=>{$('#nowLbl').textContent='النداء متبعتش';showErr('النداء متبعتش. اتأكد إن الجهاز متوصل بالنت وجرّب تاني.')});
+  const id=Date.now()+'-'+Math.random().toString(36).slice(2,6);
+  fetch(DB+'/call.json',{method:'PUT',body:JSON.stringify({t:text,n:name,id,ts:{'.sv':'timestamp'}})})
+    .then(r=>{if(!r.ok)throw r.status;$('#nowLbl').innerHTML='<span class="sent">✓ النداء اتبعت للسماعات</span>';$('#warn').style.display='none'})
+    .catch(e=>{$('#nowLbl').textContent='النداء متبعتش';showErr('النداء متبعتش'+(typeof e==='number'?' ('+e+')':'')+'. اتأكد إن الجهاز متوصل بالنت وجرّب تاني.')});
   if(cfg.local)speak(text,name);
   else{log.unshift({n:name,t:text,at:Date.now()});log=log.slice(0,40);save('log',log);renderLog()}
 }
 
-let es=null,seen=new Set(),wake=null;
+/* القائمة المشتركة: الموظفين والأماكن محفوظين أونلاين وكل الأجهزة بتشوف نفس النسخة */
+let synced=false;
+function pushData(){
+  save('staff',staff);save('places',places);
+  fetch(DB+'/data.json',{method:'PUT',body:JSON.stringify({staff:staff.map(({sample,...e})=>e),places,at:{'.sv':'timestamp'}})})
+    .catch(()=>showErr('التعديل اتحفظ على الجهاز ده بس، لأن النت فاصل. هيتبعت لما تعدّل تاني والنت راجع.'));
+}
+function applyData(d){
+  if(!d||!Array.isArray(d.staff))return;
+  staff=d.staff.filter(e=>e&&e.name).map(e=>({id:+e.id||Date.now(),name:String(e.name),title:String(e.title||''),g:e.g==='f'?'f':'m',job:String(e.job||'')}));
+  if(Array.isArray(d.places)&&d.places.length)places=d.places.map(String);
+  save('staff',staff);save('places',places);
+  renderPlaces();renderGrid();
+}
+function syncData(){
+  const ds=new EventSource(DB+'/data.json');
+  const on=ev=>{
+    let m;try{m=JSON.parse(ev.data)}catch(e){return}
+    if(m.path==='/'){
+      if(m.data)applyData(m.data);
+      // أول مرة خالص: القائمة أونلاين فاضية، فنرفع قائمة الجهاز ده لو فيها أسماء حقيقية
+      else if(!synced&&staff.some(e=>!e.sample))pushData();
+      synced=true;
+    }else{fetch(DB+'/data.json').then(r=>r.json()).then(applyData).catch(()=>{})}
+  };
+  ds.addEventListener('put',on);ds.addEventListener('patch',on);
+}
+
+let es=null,seen=new Set(),wake=null,fresh=true;
 function setSt(c,t){$('#st').className='st '+c;$('#stTxt').textContent=t}
 function listen(){
   if(es)es.close();
-  es=new EventSource(URL_+'/sse');
-  es.onopen=()=>setSt('ok','السماعة شغالة ومستنية النداءات');
+  es=new EventSource(DB+'/call.json');
+  es.onopen=()=>{fresh=true;setSt('ok','السماعة شغالة ومستنية النداءات')};
   es.onerror=()=>setSt('bad','النت فصل… بيحاول يتوصل تاني');
-  es.onmessage=ev=>{
-    let d;try{d=JSON.parse(ev.data)}catch(e){return}
-    if(d.event&&d.event!=='message')return;
-    let p;try{p=JSON.parse(d.message)}catch(e){p={t:String(d.message||''),n:String(d.message||'')}}
-    const key=p.id||d.id;if(seen.has(key))return;seen.add(key);
+  es.addEventListener('put',ev=>{
+    let m;try{m=JSON.parse(ev.data)}catch(e){return}
+    const p=m.data;const first=fresh;fresh=false;
+    if(!p||!p.id||seen.has(p.id)){return}
+    seen.add(p.id);
+    if(first)return; // النداء القديم اللي كان محفوظ قبل ما السماعة تشتغل
     if(!p.t)return;
     liveId=null;speak(String(p.t),String(p.n||p.t));
     try{navigator.vibrate&&navigator.vibrate([300,150,300])}catch(e){}
-  };
+  });
 }
 async function keepAwake(){try{if('wakeLock' in navigator)wake=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&mode==='listen'&&es)keepAwake()});
@@ -392,6 +421,7 @@ $('#startL').onclick=()=>{
 };
 
 setMode(mode);
+syncData();
 renderPlaces();renderGrid();renderLog();
 }
 </script>
