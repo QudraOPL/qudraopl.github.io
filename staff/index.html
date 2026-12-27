@@ -172,11 +172,14 @@ nav.tabs button.on{color:var(--navy);background:var(--bg)}
 .btn.wa svg{width:17px;height:17px}
 .wa-msg{width:100%;min-height:170px;resize:vertical;line-height:1.7;font:inherit;font-size:15px}
 .toast.act{display:flex;align-items:center;gap:12px;padding:8px 8px 8px 14px;width:max-content;max-width:94%}
-.toast.act span{white-space:nowrap}
+.toast.act span{white-space:normal;max-width:60vw}
 .toast.act button{border:0;border-radius:10px;background:#25D366;color:#063b1e;font:inherit;font-weight:800;font-size:13px;padding:7px 12px;cursor:pointer;white-space:nowrap}
 .lastby{display:block;font-size:12.5px;color:var(--muted);font-weight:600;margin-top:4px;background:none;border:0;padding:0;font-family:inherit;cursor:pointer;text-align:right}
 .lastby:hover{color:var(--blue)}
 .log-i b.act{color:var(--navy)}
+.pill.file{background:#e8f0ff;color:#093c71;font-weight:800}
+.form-sec{font-size:13px;font-weight:800;color:var(--muted);margin:14px 0 6px;border-top:1px solid var(--line);padding-top:12px}
+.req{color:var(--danger)}
 .late-i{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .late-i:first-of-type{border-top:0}
 </style>
@@ -273,6 +276,54 @@ function waModal(name, phone, msgs, def){
   s.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { s.querySelectorAll('[data-wm]').forEach(x => x.classList.toggle('on', x === b)); s.querySelector('#wmT').value = msgs[+b.dataset.wm][1]; });
   s.querySelector('#wmGo').onclick = () => { window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(s.querySelector('#wmT').value.trim()), '_blank'); closeModal(); };
 }
+/* ═══ حجز جديد من أبلكيشن الموظفين ═══
+   نفس بيانات تسجيل الحالة في البورتال. الاسم والموبايل بس إجباري. الملف بيتعمل في البورتال لما الحجز يتسجل "تم الحضور". */
+const portalMsg = p => !p ? '' : p.error ? '⚠️ ملف البورتال ما اتعملش: ' + p.error : p.existing ? `العميل ليه ملف في البورتال \u2068${p.fileNo}\u2069` : `اتعمل ملف في البورتال \u2068${p.fileNo}\u2069`;
+async function pub(action, data = {}){ const r = await fetch(API_URL, { method:'POST', body: JSON.stringify({ action, ...data }) }); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'حصل خطأ'); return j; }
+async function newApptForm(){
+  const s = modal(`<h3>حجز جديد</h3><div class="center"><span class="spinner"></span></div>`);
+  let cfg, orgs = [];
+  try { [cfg, orgs] = await Promise.all([pub('config'), api('portalOrgs').then(r => r.orgs).catch(() => null)]); }
+  catch (e) { s.innerHTML = `<h3>حجز جديد</h3><div class="err">${esc(e.message)}</div><button class="btn ghost block" onclick="closeModal()">قفل</button>`; return; }
+  const max = (() => { const d = new Date(cfg.today + 'T12:00:00'); d.setDate(d.getDate() + (cfg.daysAhead || 90)); return toYmd(d); })();
+  s.innerHTML = `<h3>حجز جديد</h3>
+    <div class="field"><label class="f">الاسم <span class="req">*</span></label><input class="input" id="b_name"></div>
+    <div class="field"><label class="f">الموبايل <span class="req">*</span></label><input class="input" id="b_phone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"></div>
+    <div class="grid2"><div class="field"><label class="f">اليوم</label><input class="input" type="date" id="b_date" min="${cfg.today}" max="${max}" value="${cfg.today}"></div>
+      <div class="field"><label class="f">الساعة</label><select class="input" id="b_time"><option>…</option></select></div></div>
+    <div id="b_dayerr" class="muted" style="margin:-4px 0 8px;font-size:13px"></div>
+    <div class="grid2"><div class="field"><label class="f">نوع الزيارة</label><select class="input" id="b_type">${(cfg.visitTypes||[]).map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
+      <div class="field"><label class="f">مستوى البتر / نوع الطرف</label><select class="input" id="b_level"><option value="">—</option>${(cfg.levels||[]).map(t => `<option>${esc(t)}</option>`).join('')}</select></div></div>
+    <div class="form-sec">بيانات ملف البورتال (اختياري)</div>
+    <div class="field"><label class="f">الرقم القومي</label><input class="input" id="b_nid" inputmode="numeric" dir="ltr" maxlength="14" placeholder="14 رقم"></div>
+    <div class="field"><label class="f">ولي الأمر</label><input class="input" id="b_guard" placeholder="لو العميل طفل أو محتاج حد مسؤول"></div>
+    <div class="field"><label class="f">الجهة</label>${orgs ? `<select class="input" id="b_org"><option value="">بدون جهة</option>${orgs.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select>` : `<div class="muted" style="font-size:13px">مش قادر أجيب الجهات من البورتال دلوقتي. تقدر تحدد الجهة بعدين من البورتال.</div>`}</div>
+    <div class="field"><label class="f">ملاحظات</label><input class="input" id="b_notes"></div>
+    <p class="muted" style="font-size:13px;margin:4px 0 12px">📁 ملف العميل هيتعمل في البورتال برقم QS لما الحجز يتسجل "تم الحضور". لو العميل ليه ملف بنفس الرقم القومي أو الموبايل، مش هيتعمل ملف جديد.</p>
+    <div id="b_err" class="err hidden"></div>
+    <div class="grid2"><button class="btn ghost" onclick="closeModal()">إلغاء</button><button class="btn" id="b_go">حجز</button></div>`;
+  const loadSlots = async () => {
+    const sel = s.querySelector('#b_time'), info = s.querySelector('#b_dayerr'), d = s.querySelector('#b_date').value;
+    sel.innerHTML = '<option>…</option>'; info.textContent = '';
+    try { const r = await pub('slots', { date: d }); const free = r.slots.filter(x => x.available);
+      sel.innerHTML = free.length ? free.map(x => `<option value="${esc(x.time)}">${fmtTime(x.time)} ${ampm(x.time)}</option>`).join('') : '<option value="">مفيش مواعيد فاضية</option>';
+      if (!free.length) info.textContent = 'اليوم ده مليان، اختار يوم تاني.'; }
+    catch (e) { sel.innerHTML = '<option value="">—</option>'; info.textContent = e.message; }
+  };
+  s.querySelector('#b_date').onchange = loadSlots; loadSlots();
+  const v = id => (s.querySelector('#' + id) || {}).value || '';
+  s.querySelector('#b_go').onclick = async () => {
+    const b = s.querySelector('#b_go'), err = s.querySelector('#b_err'); err.classList.add('hidden');
+    if (!v('b_name').trim() || !v('b_phone').trim()) { err.textContent = 'اكتب الاسم والموبايل'; err.classList.remove('hidden'); return; }
+    if (!v('b_time')) { err.textContent = 'اختار يوم فيه مواعيد فاضية'; err.classList.remove('hidden'); return; }
+    busy(b, true);
+    try { const r = await api('createAppt', { name: v('b_name'), phone: v('b_phone'), date: v('b_date'), time: v('b_time'), type: v('b_type'), level: v('b_level'),
+        nationalId: v('b_nid'), guardian: v('b_guard'), orgId: v('b_org'), notes: v('b_notes') });
+      closeModal(); toast(`اتعمل الحجز \u2068${r.ref}\u2069`); AR = { mode:'pick', from:r.date, to:r.date }; viewAppts(); }
+    catch (e) { if (e.message !== 'AUTH') { err.textContent = e.message; err.classList.remove('hidden'); } busy(b, false); }
+  };
+}
+
 /* ═══ سجل العمليات ═══ */
 function fmtStamp(s){ const [d, t] = String(s || '').split(' '); return d ? fmtDay(d) + (t ? ' ' + fmtTime(t) + ' ' + ampm(t) : '') : ''; }
 const lastByLine = (x, id) => x.lastBy ? `<button class="lastby" data-hist="${esc(id)}">✍️ آخر تعديل: ${esc(x.lastBy)} — ${esc(fmtStamp(x.lastAt))} <u>(السجل)</u></button>` : `<button class="lastby" data-hist="${esc(id)}">📜 السجل</button>`;
@@ -359,7 +410,7 @@ function go(v){ VIEW = v; document.querySelectorAll('#tabsIn button').forEach(b 
 /* ═══ التحديث التلقائي ═══
    كل 15 ثانية بنسأل السيرفر: فيه حاجة اتغيرت في الطلبات أو المواعيد؟ لو آه، الشاشة بتتحدث لوحدها. */
 let STAMP = '', POLL = null;
-function startPoll(){ clearInterval(POLL); POLL = setInterval(poll, 15000); }
+function startPoll(){ clearInterval(POLL); POLL = setInterval(poll, 10000); }
 async function poll(){
   if (document.hidden || !ME || !TOKEN) return;
   try {
@@ -432,9 +483,11 @@ async function viewAppts(){
   const [from, to] = rangeFor(AR.mode);
   $('#main').innerHTML = `<div class="toolbar">
     ${[['all','الكل'],['today','النهاردة'],['tomorrow','بكرة'],['week','الأسبوع']].map(([k,l]) => `<button class="chip ${AR.mode===k?'on':''}" data-m="${k}">${l}</button>`).join('')}
-    <input type="date" class="date-in" id="pick" value="${AR.mode==='pick'?AR.from:''}"></div><div id="list"><div class="center"><span class="spinner"></span></div></div>`;
+    <input type="date" class="date-in" id="pick" value="${AR.mode==='pick'?AR.from:''}">
+    ${can('appts.create') ? '<span style="flex:1"></span><button class="btn sm" id="newAppt">+ حجز جديد</button>' : ''}</div><div id="list"><div class="center"><span class="spinner"></span></div></div>`;
   document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { AR.mode = b.dataset.m; viewAppts(); });
   $('#pick').onchange = e => { if (!e.target.value) return; AR = { mode:'pick', from:e.target.value, to:e.target.value }; viewAppts(); };
+  if ($('#newAppt')) $('#newAppt').onclick = newApptForm;
   try {
     const r = await api('appts', { from, to });
     if (!r.appts.length) { $('#list').innerHTML = `<div class="card empty">${AR.mode === 'all' ? 'مفيش مواعيد لسه' : 'مفيش مواعيد في الفترة دي'}</div>`; return; }
@@ -446,7 +499,8 @@ async function viewAppts(){
       if (a.date !== day) { day = a.date; html += `<div class="day-h">${fmtDay(day)}</div>`; }
       html += `<div class="card appt" data-ref="${esc(a.ref)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
         <div class="name">${esc(a.name)}</div><a class="tel" href="tel:${esc(a.phone)}">${esc(a.phone)}</a>
-        <div class="meta"><span class="pill">${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}</div>
+        <div class="meta"><span class="pill">${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}${a.fileNo?`<span class="pill file">📁 ملف <span dir="ltr">${esc(a.fileNo)}</span></span>`:''}${a.org?`<span class="pill">🏢 ${esc(a.org)}</span>`:''}</div>
+        ${a.status === 'تم الحضور' && !a.fileNo && can('appts.status') ? `<button class="btn ghost sm" data-pr="${esc(a.ref)}" style="margin-top:6px">📁 ملف البورتال ما اتعملش، حاول تاني</button>` : ''}
         ${a.notes?`<div class="muted">💬 ${esc(a.notes)}</div>`:''}
         ${lastByLine(a, a.ref)}
         <div class="row" style="margin-top:6px">
@@ -459,11 +513,16 @@ async function viewAppts(){
     const byRef = Object.fromEntries(r.appts.map(a => [a.ref, a]));
     document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => waAppt(byRef[b.dataset.wa]));
     document.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => showHistory(b.dataset.hist));
+    document.querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { busy(b, true);
+      try { const x = await api('portalRetry', { ref: b.dataset.pr }); toast(portalMsg(x.portal)); viewAppts(); }
+      catch (e) { if (e.message !== 'AUTH') toast(e.message); busy(b, false); } });
     document.querySelectorAll('[data-st]').forEach(sel => { sel.dataset.prev = sel.value; sel.onchange = async () => {
       const v = sel.value; sel.disabled = true;
       try { const x = await api('setApptStatus', { ref: sel.dataset.st, status: v }); sel.dataset.prev = v; sel.className = 'status-sel ' + stClass(v);
         const a = byRef[sel.dataset.st]; a.status = v; if (x.order) a.order = x.order;
-        toastAction(x.order ? `اتسجل الحضور، والطلب \u2068${x.order}\u2069 جاهز` : 'اتحفظت الحالة', 'ابعت للمريض واتساب', () => waAppt(a)); if (x.order) viewAppts(); }
+        if (x.portal && x.portal.fileNo) a.fileNo = x.portal.fileNo;
+        toastAction(x.order || x.portal ? ['اتسجل الحضور', x.order ? `الطلب \u2068${x.order}\u2069` : '', x.portal ? portalMsg(x.portal) : ''].filter(Boolean).join(' — ') : 'اتحفظت الحالة', 'ابعت للمريض واتساب', () => waAppt(a));
+        if (x.order || x.portal) viewAppts(); }
       catch (e) { if (e.message !== 'AUTH') toast(e.message); sel.value = sel.dataset.prev; }
       finally { sel.disabled = false; } }; });
     document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => showPhotos(b.dataset.ph));
