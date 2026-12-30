@@ -177,6 +177,8 @@ nav.tabs button.on{color:var(--navy);background:var(--bg)}
 .lastby{display:block;font-size:12.5px;color:var(--muted);font-weight:600;margin-top:4px;background:none;border:0;padding:0;font-family:inherit;cursor:pointer;text-align:right}
 .lastby:hover{color:var(--blue)}
 .log-i b.act{color:var(--navy)}
+.pill.fu{background:#efe8ff;color:#5a2fb0;font-weight:800}
+.fu-tag{font-size:11px;font-weight:800;color:#5a2fb0;background:#efe8ff;border-radius:999px;padding:0 6px;margin-inline-start:4px}
 .pill.eng{background:#fff4e0;color:#8a5300;font-weight:800}
 button.pill.eng{border:0;font:inherit;font-size:inherit;cursor:pointer}
 .eng-list{display:grid;gap:8px;margin:4px 0 12px}
@@ -281,12 +283,13 @@ function waModal(name, phone, msgs, def){
   s.querySelectorAll('[data-wm]').forEach(b => b.onclick = () => { s.querySelectorAll('[data-wm]').forEach(x => x.classList.toggle('on', x === b)); s.querySelector('#wmT').value = msgs[+b.dataset.wm][1]; });
   s.querySelector('#wmGo').onclick = () => { window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(s.querySelector('#wmT').value.trim()), '_blank'); closeModal(); };
 }
+const FOLLOWUP = 'متابعة';
 /* ═══ اختيار المهندس المتابع (لما الحجز يتسجل "تم الحضور") ═══ */
 function pickEngineer(list, a, change){
   return new Promise(res => {
     const s = modal(`<h3>${change ? 'تغيير المهندس المتابع' : 'مين المهندس اللي هيتابع الحالة؟'}</h3>
-      <p class="muted" style="margin:0 0 10px">${esc(a ? a.name : '')}</p>
-      <div class="eng-list">${list.map((n, i) => `<button class="btn ghost block ${a && a.engineer === n ? 'on' : ''}" data-i="${i}">👷 ${esc(n)}</button>`).join('')}</div>
+      <p class="muted" style="margin:0 0 10px">${esc(a ? a.name : '')}${a && !a.engineer && a.lastEngineer ? ` — كان متابع مع ${esc(a.lastEngineer)}` : ''}</p>
+      <div class="eng-list">${list.map((n, i) => `<button class="btn ghost block ${a && (a.engineer || a.lastEngineer) === n ? 'on' : ''}" data-i="${i}">👷 ${esc(n)}</button>`).join('')}</div>
       <button class="btn ghost block" id="engX">إلغاء</button>`);
     let done = false; const fin = v => { if (done) return; done = true; closeModal(); res(v); };
     s.querySelectorAll('[data-i]').forEach(b => b.onclick = () => fin(list[+b.dataset.i]));
@@ -299,13 +302,15 @@ function pickEngineer(list, a, change){
    نفس بيانات تسجيل الحالة في البورتال. الاسم والموبايل بس إجباري. الملف بيتعمل في البورتال لما الحجز يتسجل "تم الحضور". */
 const portalMsg = p => !p ? '' : p.error ? '⚠️ ملف البورتال ما اتعملش: ' + p.error : p.existing ? `العميل ليه ملف في البورتال \u2068${p.fileNo}\u2069` : `اتعمل ملف في البورتال \u2068${p.fileNo}\u2069`;
 async function pub(action, data = {}){ const r = await fetch(API_URL, { method:'POST', body: JSON.stringify({ action, ...data }) }); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'حصل خطأ'); return j; }
-async function newApptForm(){
-  const s = modal(`<h3>حجز جديد</h3><div class="center"><span class="spinner"></span></div>`);
+async function newApptForm(pre){
+  pre = pre && pre.name ? pre : null;
+  const title = pre ? 'حجز متابعة' : 'حجز جديد';
+  const s = modal(`<h3>${title}</h3><div class="center"><span class="spinner"></span></div>`);
   let cfg, orgs = [];
   try { [cfg, orgs] = await Promise.all([pub('config'), api('portalOrgs').then(r => r.orgs).catch(() => null)]); }
-  catch (e) { s.innerHTML = `<h3>حجز جديد</h3><div class="err">${esc(e.message)}</div><button class="btn ghost block" onclick="closeModal()">قفل</button>`; return; }
+  catch (e) { s.innerHTML = `<h3>${title}</h3><div class="err">${esc(e.message)}</div><button class="btn ghost block" onclick="closeModal()">قفل</button>`; return; }
   const max = (() => { const d = new Date(cfg.today + 'T12:00:00'); d.setDate(d.getDate() + (cfg.daysAhead || 90)); return toYmd(d); })();
-  s.innerHTML = `<h3>حجز جديد</h3>
+  s.innerHTML = `<h3>${title}</h3>
     <div class="field"><label class="f">الاسم <span class="req">*</span></label><input class="input" id="b_name"></div>
     <div class="field"><label class="f">الموبايل <span class="req">*</span></label><input class="input" id="b_phone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"></div>
     <div class="grid2"><div class="field"><label class="f">اليوم</label><input class="input" type="date" id="b_date" min="${cfg.today}" max="${max}" value="${cfg.today}"></div>
@@ -318,7 +323,7 @@ async function newApptForm(){
     <div class="field"><label class="f">ولي الأمر</label><input class="input" id="b_guard" placeholder="لو العميل طفل أو محتاج حد مسؤول"></div>
     <div class="field"><label class="f">الجهة</label>${orgs ? `<select class="input" id="b_org"><option value="">بدون جهة</option>${orgs.map(o => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select>` : `<div class="muted" style="font-size:13px">مش قادر أجيب الجهات من البورتال دلوقتي. تقدر تحدد الجهة بعدين من البورتال.</div>`}</div>
     <div class="field"><label class="f">ملاحظات</label><input class="input" id="b_notes"></div>
-    <p class="muted" style="font-size:13px;margin:4px 0 12px">📁 ملف العميل هيتعمل في البورتال برقم QS لما الحجز يتسجل "تم الحضور". لو العميل ليه ملف بنفس الرقم القومي أو الموبايل، مش هيتعمل ملف جديد.</p>
+    <p class="muted" id="b_info" style="font-size:13px;margin:4px 0 12px"></p>
     <div id="b_err" class="err hidden"></div>
     <div class="grid2"><button class="btn ghost" onclick="closeModal()">إلغاء</button><button class="btn" id="b_go">حجز</button></div>`;
   const loadSlots = async () => {
@@ -331,6 +336,13 @@ async function newApptForm(){
   };
   s.querySelector('#b_date').onchange = loadSlots; loadSlots();
   const v = id => (s.querySelector('#' + id) || {}).value || '';
+  const setv = (id, val) => { const el = s.querySelector('#' + id); if (el && val) el.value = val; };
+  if (pre) { setv('b_name', pre.name); setv('b_phone', pre.phone); setv('b_nid', pre.nationalId); setv('b_guard', pre.guardian);
+    setv('b_org', pre.orgId); setv('b_level', pre.level); setv('b_type', FOLLOWUP); }
+  const info = () => { s.querySelector('#b_info').textContent = v('b_type') === FOLLOWUP
+    ? '🔁 زيارة متابعة: لما تتسجل "تم الحضور" هتظهر في اللوحة باسم المهندس، من غير طلب جديد ولا ملف في البورتال.'
+    : '📁 ملف العميل هيتعمل في البورتال برقم QS لما الحجز يتسجل "تم الحضور". لو العميل ليه ملف بنفس الرقم القومي أو الموبايل، مش هيتعمل ملف جديد.'; };
+  s.querySelector('#b_type').onchange = info; info();
   s.querySelector('#b_go').onclick = async () => {
     const b = s.querySelector('#b_go'), err = s.querySelector('#b_err'); err.classList.add('hidden');
     if (!v('b_name').trim() || !v('b_phone').trim()) { err.textContent = 'اكتب الاسم والموبايل'; err.classList.remove('hidden'); return; }
@@ -469,7 +481,7 @@ async function loadDash(){
     const nextI = list.findIndex(x => x.time >= nowT && !/ملغي|لم يحضر|تم الحضور/.test(x.status));
     const rows = list.map((x, i) => `<tr class="${i === nextI ? 'next' : ''} ${/ملغي|لم يحضر/.test(x.status) ? 'dim' : ''}">
         <td class="tm">${fmtTime(x.time)} <small>${ampm(x.time)}</small></td>
-        <td class="nm">${esc(x.name)}${i === nextI ? ' <span class="nx">الجاي</span>' : ''}</td>
+        <td class="nm">${esc(x.name)}${x.type === FOLLOWUP ? '<span class="fu-tag">متابعة</span>' : ''}${i === nextI ? ' <span class="nx">الجاي</span>' : ''}</td>
         <td>${esc(x.level || '—')}</td>
         <td class="en">${x.engineer ? esc(x.engineer) : '<span class="muted">—</span>'}</td>
         <td><span class="sp" style="--c:${ACOL[x.status] || '#c4d0de'}">${esc(x.status || '—')}</span></td></tr>`).join('');
@@ -519,8 +531,9 @@ async function viewAppts(){
       if (a.date !== day) { day = a.date; html += `<div class="day-h">${fmtDay(day)}</div>`; }
       html += `<div class="card appt" data-ref="${esc(a.ref)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
         <div class="name">${esc(a.name)}</div><a class="tel" href="tel:${esc(a.phone)}">${esc(a.phone)}</a>
-        <div class="meta"><span class="pill">${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}${a.fileNo?`<span class="pill file">📁 ملف <span dir="ltr">${esc(a.fileNo)}</span></span>`:''}${a.org?`<span class="pill">🏢 ${esc(a.org)}</span>`:''}${a.engineer?(can('appts.status') && a.status === 'تم الحضور' ? `<button class="pill eng" data-eng="${esc(a.ref)}" title="تغيير المهندس">👷 ${esc(a.engineer)} ✎</button>` : `<span class="pill eng">👷 ${esc(a.engineer)}</span>`):''}</div>
-        ${a.status === 'تم الحضور' && !a.fileNo && can('appts.status') ? `<button class="btn ghost sm" data-pr="${esc(a.ref)}" style="margin-top:6px">📁 ملف البورتال ما اتعملش، حاول تاني</button>` : ''}
+        <div class="meta"><span class="pill ${a.type === FOLLOWUP ? 'fu' : ''}">${a.type === FOLLOWUP ? '🔁 ' : ''}${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}${a.fileNo?`<span class="pill file">📁 ملف <span dir="ltr">${esc(a.fileNo)}</span></span>`:''}${a.org?`<span class="pill">🏢 ${esc(a.org)}</span>`:''}${a.engineer?(can('appts.status') && a.status === 'تم الحضور' ? `<button class="pill eng" data-eng="${esc(a.ref)}" title="تغيير المهندس">👷 ${esc(a.engineer)} ✎</button>` : `<span class="pill eng">👷 ${esc(a.engineer)}</span>`):''}</div>
+        ${a.status === 'تم الحضور' && a.type !== FOLLOWUP && can('appts.create') ? `<button class="btn ghost sm" data-fu="${esc(a.ref)}" style="margin-top:6px">🔁 حجز متابعة</button>` : ''}
+        ${a.status === 'تم الحضور' && !a.fileNo && a.type !== FOLLOWUP && can('appts.status') ? `<button class="btn ghost sm" data-pr="${esc(a.ref)}" style="margin-top:6px">📁 ملف البورتال ما اتعملش، حاول تاني</button>` : ''}
         ${a.notes?`<div class="muted">💬 ${esc(a.notes)}</div>`:''}
         ${lastByLine(a, a.ref)}
         <div class="row" style="margin-top:6px">
@@ -533,6 +546,7 @@ async function viewAppts(){
     const byRef = Object.fromEntries(r.appts.map(a => [a.ref, a]));
     document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => waAppt(byRef[b.dataset.wa]));
     document.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => showHistory(b.dataset.hist));
+    document.querySelectorAll('[data-fu]').forEach(b => b.onclick = () => newApptForm(byRef[b.dataset.fu]));
     document.querySelectorAll('[data-eng]').forEach(b => b.onclick = async () => {
       const a = byRef[b.dataset.eng], eng = await pickEngineer(r.engineers || [], a, true);
       if (!eng || eng === a.engineer) return;
@@ -552,7 +566,7 @@ async function viewAppts(){
       try { const x = await api('setApptStatus', { ref: sel.dataset.st, status: v, engineer }); sel.dataset.prev = v; sel.className = 'status-sel ' + stClass(v);
         const a = byRef[sel.dataset.st]; a.status = v; if (x.order) a.order = x.order; if (x.engineer) a.engineer = x.engineer;
         if (x.portal && x.portal.fileNo) a.fileNo = x.portal.fileNo;
-        toastAction(x.order || x.portal ? ['اتسجل الحضور', x.order ? `الطلب \u2068${x.order}\u2069` : '', x.portal ? portalMsg(x.portal) : ''].filter(Boolean).join(' — ') : 'اتحفظت الحالة', 'ابعت للمريض واتساب', () => waAppt(a));
+        toastAction(x.order || x.portal || x.engineer ? ['اتسجل الحضور', x.order ? `الطلب \u2068${x.order}\u2069` : '', x.portal ? portalMsg(x.portal) : '', x.engineer && !x.order && !x.portal ? 'المهندس: ' + x.engineer : ''].filter(Boolean).join(' — ') : 'اتحفظت الحالة', 'ابعت للمريض واتساب', () => waAppt(a));
         if (x.order || x.portal || x.engineer) viewAppts(); }
       catch (e) { if (e.message !== 'AUTH') toast(e.message); sel.value = sel.dataset.prev; }
       finally { sel.disabled = false; } }; });
