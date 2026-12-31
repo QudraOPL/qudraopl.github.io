@@ -699,10 +699,13 @@ let SC = { q:'', kind:'', low:false, counting:false, items:[], counts:{} };
 function viewStock(){
   SC.counting = false;
   $('#main').innerHTML = `<div class="toolbar"><input class="input" style="flex:1;min-width:180px" id="sq" placeholder="ابحث بالاسم أو الكود أو المكان" value="${esc(SC.q)}">
-    ${can('stock.count') ? `<button class="btn ghost sm" id="startCount">📋 جرد</button>` : ''}${can('stock.edit') ? `<button class="btn sm" id="newItem">+ صنف</button>` : ''}</div>
+    ${can('stock.edit') || can('stock.move') ? `<button class="btn sm" id="scanLbl">📷 صوّر الليبل</button><input type="file" id="lblFile" accept="image/*" capture="environment" hidden>` : ''}
+    ${can('stock.count') ? `<button class="btn ghost sm" id="startCount">📋 جرد</button>` : ''}${can('stock.edit') ? `<button class="btn ghost sm" id="newItem">+ صنف</button>` : ''}</div>
     <div class="toolbar" id="sChips"></div><div id="list"><div class="center"><span class="spinner"></span></div></div>`;
   if ($('#startCount')) $('#startCount').onclick = startCount;
   if ($('#newItem')) $('#newItem').onclick = () => itemForm();
+  if ($('#scanLbl')) { $('#scanLbl').onclick = () => $('#lblFile').click();
+    $('#lblFile').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) readLabel(f); }; }
   let t; $('#sq').oninput = e => { clearTimeout(t); t = setTimeout(() => { SC.q = e.target.value.trim(); renderStock(); }, 250); };
   loadStock();
 }
@@ -714,7 +717,7 @@ const isLow = x => x.min > 0 && x.qty <= x.min;
 function stockFiltered(){
   const q = SC.q.toLowerCase();
   return SC.items.filter(x => (!SC.kind || x.kind === SC.kind) && (!SC.low || isLow(x)) &&
-    (!q || (x.name + ' ' + x.code + ' ' + x.place + ' ' + x.cat).toLowerCase().includes(q)));
+    (!q || (x.name + ' ' + x.code + ' ' + x.place + ' ' + x.cat + ' ' + (x.maker || '') + ' ' + (x.size || '') + ' ' + (x.ref || '') + ' ' + (x.barcode || '')).toLowerCase().includes(q)));
 }
 function renderStock(){
   if (!$('#list')) return;
@@ -729,7 +732,8 @@ function renderStock(){
   $('#list').innerHTML = list.map(x => `<div class="card sitem ${isLow(x) ? 'low' : ''}">
       <div class="q"><b>${nf.format(x.qty)}</b><small>${esc(x.unit || '')}</small></div>
       <div style="flex:1;min-width:0"><div class="name">${esc(x.name)} <span class="muted" dir="ltr" style="font-weight:700">${esc(x.code)}</span></div>
-        <div class="meta"><span class="pill ${x.kind === 'خامة' ? 'teal' : 'blue'}">${esc(x.kind)}</span>${x.cat ? `<span class="pill">${esc(x.cat)}</span>` : ''}${x.place ? `<span class="pill">📍 ${esc(x.place)}</span>` : ''}${isLow(x) ? `<span class="pill red">ناقص (الحد ${nf.format(x.min)})</span>` : ''}</div>
+        <div class="meta"><span class="pill ${x.kind === 'خامة' ? 'teal' : 'blue'}">${esc(x.kind)}</span>${x.maker ? `<span class="pill">🏭 ${esc(x.maker)}</span>` : ''}${x.size ? `<span class="pill" dir="ltr">📏 ${esc(x.size)}</span>` : ''}${x.cat ? `<span class="pill">${esc(x.cat)}</span>` : ''}${x.place ? `<span class="pill">📍 ${esc(x.place)}</span>` : ''}${isLow(x) ? `<span class="pill red">ناقص (الحد ${nf.format(x.min)})</span>` : ''}</div>
+        ${x.ref ? `<div class="muted" style="font-size:12px" dir="ltr">REF ${esc(x.ref)}</div>` : ''}
         <div class="muted" style="font-size:12.5px">${x.lastCount ? `آخر جرد ${fmtDay(x.lastCount)}${x.lastBy ? ' — ' + esc(x.lastBy) : ''}` : 'لسه ما اتجردش'}</div>
         <div class="row" style="margin-top:6px">
           ${can('stock.move') ? `<button class="btn ghost sm" data-mv="in" data-c="${esc(x.code)}">+ إضافة</button><button class="btn ghost sm" data-mv="out" data-c="${esc(x.code)}">− صرف</button>` : ''}
@@ -741,26 +745,32 @@ function renderStock(){
   document.querySelectorAll('[data-log]').forEach(b => b.onclick = () => showStockLog(by[b.dataset.log]));
   document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => itemForm(by[b.dataset.ed]));
 }
-function moveForm(x, type){
+function moveForm(x, type, note){
   const s = modal(`<h3>${type === 'in' ? 'إضافة للمخزن' : 'صرف من المخزن'}</h3><p class="muted" style="margin-top:-6px">${esc(x.name)} — الموجود ${nf.format(x.qty)} ${esc(x.unit)}</p>
     <div class="field"><label class="f">الكمية</label><input class="input" id="mq" inputmode="decimal" dir="ltr" autofocus></div>
-    <div class="field"><label class="f">ملاحظة ${type === 'out' ? '(لمين أو لأنهي طلب)' : '(منين / فاتورة)'}</label><input class="input" id="mn"></div>
+    <div class="field"><label class="f">ملاحظة ${type === 'out' ? '(لمين أو لأنهي طلب)' : '(منين / فاتورة)'}</label><input class="input" id="mn" value="${esc(note || '')}"></div>
     <div id="me" class="err hidden"></div><div class="grid2"><button class="btn ghost" onclick="closeModal()">إلغاء</button><button class="btn" id="mb">حفظ</button></div>`);
   s.querySelector('#mb').onclick = async () => { const b = s.querySelector('#mb'); busy(b, true);
     try { const r = await api('stockMove', { code: x.code, type, qty: s.querySelector('#mq').value, note: s.querySelector('#mn').value });
       x.qty = r.qty; closeModal(); toast(type === 'in' ? 'اتضاف للمخزن' : 'اتصرف من المخزن'); renderStock(); }
     catch (e) { if (e.message !== 'AUTH') { s.querySelector('#me').textContent = e.message; s.querySelector('#me').classList.remove('hidden'); } busy(b, false); } };
 }
-function itemForm(x){
-  const e = !!x; x = x || { kind:'منتج' };
+function itemForm(x, pre){
+  const e = !!x; x = x || Object.assign({ kind:'منتج' }, pre || {});
   const cats = [...new Set(SC.items.map(i => i.cat).filter(Boolean))], units = [...new Set(['قطعة','كيلو','متر','لتر','علبة', ...SC.items.map(i => i.unit).filter(Boolean)])];
   const s = modal(`<h3>${e ? 'تعديل صنف' : 'صنف جديد'}</h3>
+    ${pre ? `<p class="muted" style="margin:-6px 0 10px;font-size:13px">📷 البيانات دي اتقرت من الليبل. راجعها وصلّح لو فيه غلط.</p>` : ''}
     <div class="field"><label class="f">اسم الصنف</label><input class="input" id="i_name" value="${esc(x.name||'')}"></div>
+    <div class="grid2"><div class="field"><label class="f">الشركة المصنعة</label><input class="input" id="i_maker" dir="auto" value="${esc(x.maker||'')}"></div>
+      <div class="field"><label class="f">المقاس</label><input class="input" id="i_size" dir="auto" value="${esc(x.size||'')}"></div></div>
+    <div class="grid2"><div class="field"><label class="f">كود REF</label><input class="input" id="i_ref" dir="ltr" value="${esc(x.ref||'')}"></div>
+      <div class="field"><label class="f">الباركود</label><input class="input" id="i_bc" dir="ltr" inputmode="numeric" value="${esc(x.barcode||'')}"></div></div>
     <div class="grid2"><div class="field"><label class="f">النوع</label><select class="input" id="i_kind">${['منتج','خامة'].map(k => `<option ${k===x.kind?'selected':''}>${k}</option>`).join('')}</select></div>
       <div class="field"><label class="f">الفئة</label><input class="input" id="i_cat" list="dl_cat" value="${esc(x.cat||'')}" placeholder="أقدام، ركب، خامات..."></div></div>
     <div class="grid2"><div class="field"><label class="f">الوحدة</label><input class="input" id="i_unit" list="dl_unit" value="${esc(x.unit||'')}"></div>
       <div class="field"><label class="f">الحد الأدنى (ينبهك لو قلّ عنه)</label><input class="input" id="i_min" inputmode="decimal" dir="ltr" value="${x.min||''}"></div></div>
-    ${e ? '' : `<div class="field"><label class="f">الكمية الموجودة دلوقتي</label><input class="input" id="i_qty" inputmode="decimal" dir="ltr"></div>`}
+    ${e ? '' : `<div class="field"><label class="f">الكمية الموجودة دلوقتي</label><input class="input" id="i_qty" inputmode="decimal" dir="ltr" value="${pre ? 1 : ''}"></div>`}
+    ${pre && (pre.lot || pre.expiry) ? `<p class="muted" style="font-size:13px;margin:-4px 0 10px">${pre.lot ? 'التشغيلة (LOT): <b dir="ltr">' + esc(pre.lot) + '</b>' : ''}${pre.expiry ? ' — الصلاحية: <b dir="ltr">' + esc(pre.expiry) + '</b>' : ''} (هتتسجل في سجل الصنف)</p>` : ''}
     <div class="field"><label class="f">المكان (رف / دولاب)</label><input class="input" id="i_place" value="${esc(x.place||'')}"></div>
     <div class="field"><label class="f">ملاحظات</label><input class="input" id="i_note" value="${esc(x.note||'')}"></div>
     <datalist id="dl_cat">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist><datalist id="dl_unit">${units.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
@@ -769,7 +779,8 @@ function itemForm(x){
     ${e ? `<button class="btn danger block" id="idel" style="margin-top:10px">مسح الصنف</button>` : ''}`);
   const v = id => (s.querySelector('#' + id) || {}).value;
   s.querySelector('#ib').onclick = async () => { const b = s.querySelector('#ib'); busy(b, true);
-    try { await api('stockSave', { code: x.code, name: v('i_name'), kind: v('i_kind'), cat: v('i_cat'), unit: v('i_unit'), min: v('i_min'), qty: v('i_qty'), place: v('i_place'), note: v('i_note') });
+    try { await api('stockSave', { code: x.code, name: v('i_name'), kind: v('i_kind'), cat: v('i_cat'), unit: v('i_unit'), min: v('i_min'), qty: v('i_qty'), place: v('i_place'), note: v('i_note'),
+        maker: v('i_maker'), size: v('i_size'), ref: v('i_ref'), barcode: v('i_bc'), logNote: pre ? lotNote(pre) : '' });
       closeModal(); toast(e ? 'اتحفظ التعديل' : 'اتضاف الصنف'); loadStock(); }
     catch (er) { if (er.message !== 'AUTH') { s.querySelector('#ie').textContent = er.message; s.querySelector('#ie').classList.remove('hidden'); } busy(b, false); } };
   if (e) s.querySelector('#idel').onclick = async () => {
@@ -779,6 +790,56 @@ function itemForm(x){
     try { await api('stockRemove', { code: x.code }); closeModal(); toast('اتمسح الصنف'); loadStock(); }
     catch (er) { if (er.message !== 'AUTH') toast(er.message); busy(b, false); } };
 }
+/* ═══ قراءة ليبل المنتج بالكاميرا ═══
+   الموبايل بيحاول يقرا الباركود بنفسه الأول (لو المتصفح بيدعم ده). لو الصنف متسجل بالباركود ده
+   بيفتح "إضافة للمخزن" على طول. غير كده الصورة بتروح للسيرفر و Gemini يقرا الليبل ويملا الفورم. */
+const lotNote = l => [l.lot ? 'LOT ' + l.lot : '', l.expiry ? 'صلاحية ' + l.expiry : ''].filter(Boolean).join(' — ');
+async function shrinkImage(file, max = 1280){
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => null);
+  const img = bmp || await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(file); });
+  const w = img.width, h = img.height, k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return { canvas: c, data: c.toDataURL('image/jpeg', 0.82) };
+}
+async function scanGtin(canvas){
+  try {
+    if (!('BarcodeDetector' in window)) return '';
+    const fm = await BarcodeDetector.getSupportedFormats();
+    const want = ['qr_code', 'data_matrix', 'code_128', 'ean_13', 'upc_a'].filter(f => fm.includes(f));
+    if (!want.length) return '';
+    const found = await new BarcodeDetector({ formats: want }).detect(canvas);
+    for (const b of found) {
+      const raw = String(b.rawValue || '').replace(/^\][A-Za-z]\d/, '');
+      let m = raw.match(/\(01\)\s*(\d{14})/) || raw.match(/^01(\d{14})/);
+      if (m) return m[1];
+      if (/^\d{13}$/.test(raw)) return '0' + raw;
+      if (/^\d{14}$/.test(raw)) return raw;
+    }
+  } catch (e) {}
+  return '';
+}
+async function readLabel(file){
+  const s = modal(`<h3>📷 بقرا الليبل…</h3><div class="center"><span class="spinner"></span></div><p class="muted" style="text-align:center;margin:0">بياخد من ٥ لـ ١٥ ثانية</p>`);
+  try {
+    const { canvas, data } = await shrinkImage(file);
+    const gtin = await scanGtin(canvas);
+    let r = gtin ? await api('stockLabel', { gtin }) : null;
+    if (!r || !r.label.match) r = await api('stockLabel', { image: data, mime: 'image/jpeg', gtin });
+    const l = r.label; closeModal();
+    if (l.match) {
+      const it = SC.items.find(x => x.code === l.match.code) || l.match;
+      if (can('stock.move')) { toast('الصنف ده موجود في المخزن: ' + it.name); moveForm(it, 'in', lotNote(l)); }
+      else toast('الصنف ده موجود في المخزن: ' + it.name + ' (' + it.code + ')');
+      return;
+    }
+    if (!can('stock.edit')) { toast('الصنف ده مش متسجل في المخزن، كلّم المسؤول يضيفه'); return; }
+    if (!l.name && !l.barcode) { toast('مقدرتش أقرا الليبل، صوّر تاني وخلي الليبل واضح'); return; }
+    itemForm(null, { name: l.name, maker: l.maker, size: l.size, ref: l.ref, barcode: l.barcode, cat: l.cat, note: l.note, lot: l.lot, expiry: l.expiry, kind: 'منتج', unit: 'قطعة' });
+  } catch (e) { if (e.message === 'AUTH') return; s.innerHTML = `<h3>📷 قراءة الليبل</h3><div class="err">${esc(e.message)}</div><div class="grid2"><button class="btn ghost" onclick="closeModal()">قفل</button>${can('stock.edit') ? '<button class="btn" id="lblMan">اكتب بإيدك</button>' : ''}</div>`;
+    if (s.querySelector('#lblMan')) s.querySelector('#lblMan').onclick = () => { closeModal(); itemForm(); }; }
+}
+
 async function showStockLog(x){
   const s = modal(`<h3>سجل ${esc(x.name)}</h3><div class="center"><span class="spinner"></span></div><button class="btn ghost block" onclick="closeModal()">قفل</button>`);
   try { const r = await api('stockLog', { code: x.code });
