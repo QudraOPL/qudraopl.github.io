@@ -189,6 +189,12 @@ input.dchip{padding:2px 8px;max-width:150px}
 .lastby:hover{color:var(--blue)}
 .log-i b.act{color:var(--navy)}
 .pill.fu{background:#efe8ff;color:#5a2fb0;font-weight:800}
+.card.appt.tc{border-inline-start:5px solid var(--tc)}
+.pill.tp{background:var(--tb);color:var(--tc);font-weight:800}
+.ttag{font-size:11px;font-weight:800;color:var(--tc);background:var(--tb);border-radius:999px;padding:1px 7px;margin-inline-start:6px;white-space:nowrap}
+tr.tc td.tm{box-shadow:inset -4px 0 0 var(--tc)}
+.tlegend{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px}
+.tlegend span{font-size:12px;font-weight:800;color:var(--tc);background:var(--tb);border-radius:999px;padding:3px 10px}
 .fu-tag{font-size:11px;font-weight:800;color:#5a2fb0;background:#efe8ff;border-radius:999px;padding:0 6px;margin-inline-start:4px}
 .pill.eng{background:#fff4e0;color:#8a5300;font-weight:800}
 button.pill.eng{border:0;font:inherit;font-size:inherit;cursor:pointer}
@@ -295,6 +301,18 @@ function waModal(name, phone, msgs, def){
   s.querySelector('#wmGo').onclick = () => { window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(s.querySelector('#wmT').value.trim()), '_blank'); closeModal(); };
 }
 const FOLLOWUP = 'متابعة';
+/* ═══ لون لكل نوع حجز ═══ الأنواع المعروفة ليها لون ثابت، وأي نوع جديد بياخد لون من الباقي (ثابت لنفس الاسم). */
+const TYPE_COLORS = {
+  'تقييم': ['#1f5fd1', '#e5eeff'], 'كشف واستشارة': ['#1f5fd1', '#e5eeff'], 'أخذ مقاسات': ['#c2410c', '#ffeede'], 'بروفة': ['#0f766e', '#ddf5f1'],
+  'استلام الطرف': ['#15803d', '#e2f6e8'], 'صيانة': ['#b91c1c', '#fde8e8'], 'متابعة': ['#5a2fb0', '#efe8ff'] };
+const TYPE_SPARE = [['#be185d', '#fde6f1'], ['#a16207', '#fdf3d4'], ['#0e7490', '#ddf3f8'], ['#4d5b70', '#eceff4'], ['#7c3aed', '#efe7ff']];
+function typeColor(t){
+  t = String(t || '').trim();
+  if (TYPE_COLORS[t]) return TYPE_COLORS[t];
+  let h = 0; for (const ch of t) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  return TYPE_SPARE[h % TYPE_SPARE.length];
+}
+const tVars = t => { const [c, b] = typeColor(t); return `--tc:${c};--tb:${b}`; };
 /* ═══ اختيار المهندس المتابع (لما الحجز يتسجل "تم الحضور") ═══ */
 function pickEngineer(list, a, change){
   return new Promise(res => {
@@ -311,6 +329,19 @@ function pickEngineer(list, a, change){
 
 /* ═══ حجز جديد من أبلكيشن الموظفين ═══
    نفس بيانات تسجيل الحالة في البورتال. الاسم والموبايل بس إجباري. الملف بيتعمل في البورتال لما الحجز يتسجل "تم الحضور". */
+// العميل متسجل في البورتال بنفس الموبايل أو الرقم القومي: مفيش فولدر جديد، والحجز بيتسجل عادي
+function portalExistsPopup(a, x){
+  const p = x.portal;
+  const s = modal(`<h3>⚠️ الحالة دي متسجلة على البورتال</h3>
+    <p style="margin:4px 0 10px">فيه ملف في البورتال بنفس رقم الموبايل${a && a.nationalId ? ' أو الرقم القومي' : ''} <b dir="ltr">${esc(a ? a.phone : '')}</b>:</p>
+    <div class="card" style="margin:0 0 12px;padding:12px 14px;box-shadow:none;border:1px solid var(--line)">
+      <div class="name" style="font-size:16px">${esc(p.name || (a ? a.name : ''))}</div>
+      <div class="muted">رقم الملف <b dir="ltr">${esc(p.fileNo)}</b></div></div>
+    <p class="muted" style="font-size:13.5px;margin:0 0 14px">✅ مش هيتعمل فولدر جديد في البورتال. الحضور اتسجل في المواعيد واللوحة عادي${x.order ? `، والطلب <b dir="ltr">${esc(x.order)}</b>` : ''}${x.engineer ? ` — المهندس: ${esc(x.engineer)}` : ''}.</p>
+    <div class="grid2"><button class="btn ghost" id="pxWa">ابعت للمريض واتساب</button><button class="btn" id="pxOk">تمام</button></div>`);
+  s.querySelector('#pxOk').onclick = closeModal;
+  s.querySelector('#pxWa').onclick = () => { closeModal(); if (a) waAppt(a); };
+}
 const portalMsg = p => !p ? '' : p.error ? '⚠️ ملف البورتال ما اتعملش: ' + p.error : p.existing ? `العميل ليه ملف في البورتال \u2068${p.fileNo}\u2069` : `اتعمل ملف في البورتال \u2068${p.fileNo}\u2069`;
 async function pub(action, data = {}){ const r = await fetch(API_URL, { method:'POST', body: JSON.stringify({ action, ...data }) }); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'حصل خطأ'); return j; }
 async function newApptForm(pre){
@@ -520,9 +551,9 @@ async function loadDash(){
     const isToday = r.day === r.today;
     const dayLabel = isToday ? 'النهاردة' : r.day === toYmd(new Date(ymdToDate(r.today).getTime() + 864e5)) ? 'بكرة' : r.day === toYmd(new Date(ymdToDate(r.today).getTime() - 864e5)) ? 'امبارح' : fmtDay(r.day);
     const nextI = isToday ? list.findIndex(x => x.time >= nowT && !/ملغي|لم يحضر|تم الحضور/.test(x.status)) : -1;
-    const rows = list.map((x, i) => `<tr class="${i === nextI ? 'next' : ''} ${/ملغي|لم يحضر/.test(x.status) ? 'dim' : ''}">
+    const rows = list.map((x, i) => `<tr class="tc ${i === nextI ? 'next' : ''} ${/ملغي|لم يحضر/.test(x.status) ? 'dim' : ''}" style="${tVars(x.type)}">
         <td class="tm">${fmtTime(x.time)} <small>${ampm(x.time)}</small></td>
-        <td class="nm">${esc(x.name)}${x.type === FOLLOWUP ? '<span class="fu-tag">متابعة</span>' : ''}${i === nextI ? ' <span class="nx">الجاي</span>' : ''}</td>
+        <td class="nm">${esc(x.name)}${x.type ? `<span class="ttag">${x.type === FOLLOWUP ? '🔁 ' : ''}${esc(x.type)}</span>` : ''}${i === nextI ? ' <span class="nx">الجاي</span>' : ''}</td>
         <td>${esc(x.level || '—')}</td>
         <td class="en">${x.engineer ? esc(x.engineer) : '<span class="muted">—</span>'}</td>
         <td><span class="sp" style="--c:${ACOL[x.status] || '#c4d0de'}">${esc(x.status || '—')}</span></td></tr>`).join('');
@@ -570,15 +601,16 @@ async function viewAppts(){
   try {
     const r = await api('appts', { from, to });
     if (!r.appts.length) { $('#list').innerHTML = `<div class="card empty">${AR.mode === 'all' ? 'مفيش مواعيد لسه' : 'مفيش مواعيد في الفترة دي'}</div>`; return; }
-    let html = '', day = '', list = r.appts;
+    const types = [...new Set(r.appts.map(a => a.type).filter(Boolean))];
+    let html = types.length > 1 ? `<div class="tlegend">${types.map(t => `<span style="${tVars(t)}">${esc(t)}</span>`).join('')}</div>` : '', day = '', list = r.appts;
     if (AR.mode === 'all') { const td = toYmd(new Date()), up = list.filter(a => a.date >= td), past = list.filter(a => a.date < td).reverse(); list = up.concat(past.map(a => (a.past = 1, a))); }
     let pastShown = false;
     list.forEach(a => {
       if (a.past && !pastShown) { pastShown = true; html += `<div class="day-h" style="color:var(--muted);margin-top:24px">مواعيد فاتت</div>`; }
       if (a.date !== day) { day = a.date; html += `<div class="day-h">${fmtDay(day)}</div>`; }
-      html += `<div class="card appt" data-ref="${esc(a.ref)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
+      html += `<div class="card appt ${a.type ? 'tc' : ''}" data-ref="${esc(a.ref)}" style="${tVars(a.type)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
         <div class="name">${esc(a.name)}</div><a class="tel" href="tel:${esc(a.phone)}">${esc(a.phone)}</a>
-        <div class="meta"><span class="pill ${a.type === FOLLOWUP ? 'fu' : ''}">${a.type === FOLLOWUP ? '🔁 ' : ''}${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}${a.fileNo?`<span class="pill file">📁 ملف <span dir="ltr">${esc(a.fileNo)}</span></span>`:''}${a.org?`<span class="pill">🏢 ${esc(a.org)}</span>`:''}${a.engineer?(can('appts.status') && a.status === 'تم الحضور' ? `<button class="pill eng" data-eng="${esc(a.ref)}" title="تغيير المهندس">👷 ${esc(a.engineer)} ✎</button>` : `<span class="pill eng">👷 ${esc(a.engineer)}</span>`):''}</div>
+        <div class="meta"><span class="pill ${a.type ? 'tp' : ''}">${a.type === FOLLOWUP ? '🔁 ' : ''}${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}${a.fileNo?`<span class="pill file">📁 ملف <span dir="ltr">${esc(a.fileNo)}</span></span>`:''}${a.org?`<span class="pill">🏢 ${esc(a.org)}</span>`:''}${a.engineer?(can('appts.status') && a.status === 'تم الحضور' ? `<button class="pill eng" data-eng="${esc(a.ref)}" title="تغيير المهندس">👷 ${esc(a.engineer)} ✎</button>` : `<span class="pill eng">👷 ${esc(a.engineer)}</span>`):''}</div>
         ${a.status === 'تم الحضور' && a.type !== FOLLOWUP && can('appts.create') ? `<button class="btn ghost sm" data-fu="${esc(a.ref)}" style="margin-top:6px">🔁 حجز متابعة</button>` : ''}
         ${a.status === 'تم الحضور' && !a.fileNo && a.type !== FOLLOWUP && can('appts.status') ? `<button class="btn ghost sm" data-pr="${esc(a.ref)}" style="margin-top:6px">📁 ملف البورتال ما اتعملش، حاول تاني</button>` : ''}
         ${a.notes?`<div class="muted">💬 ${esc(a.notes)}</div>`:''}
@@ -600,7 +632,8 @@ async function viewAppts(){
       try { await api('setEngineer', { ref: a.ref, engineer: eng }); toast('المهندس المتابع بقى ' + eng); viewAppts(); }
       catch (e) { if (e.message !== 'AUTH') toast(e.message); } });
     document.querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { busy(b, true);
-      try { const x = await api('portalRetry', { ref: b.dataset.pr }); toast(portalMsg(x.portal)); viewAppts(); }
+      try { const x = await api('portalRetry', { ref: b.dataset.pr });
+        if (x.portal && x.portal.existing && !x.portal.already) portalExistsPopup(byRef[b.dataset.pr], x); else toast(portalMsg(x.portal)); viewAppts(); }
       catch (e) { if (e.message !== 'AUTH') toast(e.message); busy(b, false); } });
     document.querySelectorAll('[data-st]').forEach(sel => { sel.dataset.prev = sel.value; sel.onchange = async () => {
       const v = sel.value;
@@ -613,6 +646,7 @@ async function viewAppts(){
       try { const x = await api('setApptStatus', { ref: sel.dataset.st, status: v, engineer }); sel.dataset.prev = v; sel.className = 'status-sel ' + stClass(v);
         const a = byRef[sel.dataset.st]; a.status = v; if (x.order) a.order = x.order; if (x.engineer) a.engineer = x.engineer;
         if (x.portal && x.portal.fileNo) a.fileNo = x.portal.fileNo;
+        if (x.portal && x.portal.existing && !x.portal.already) { portalExistsPopup(a, x); viewAppts(); return; }
         toastAction(x.order || x.portal || x.engineer ? ['اتسجل الحضور', x.order ? `الطلب \u2068${x.order}\u2069` : '', x.portal ? portalMsg(x.portal) : '', x.engineer && !x.order && !x.portal ? 'المهندس: ' + x.engineer : ''].filter(Boolean).join(' — ') : 'اتحفظت الحالة', 'ابعت للمريض واتساب', () => waAppt(a));
         if (x.order || x.portal || x.engineer) viewAppts(); }
       catch (e) { if (e.message !== 'AUTH') toast(e.message); sel.value = sel.dataset.prev; }
