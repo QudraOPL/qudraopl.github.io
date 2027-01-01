@@ -553,10 +553,12 @@ async function loadDash(){
     const nextI = isToday ? list.findIndex(x => x.time >= nowT && !/ملغي|لم يحضر|تم الحضور/.test(x.status)) : -1;
     const rows = list.map((x, i) => `<tr class="tc ${i === nextI ? 'next' : ''} ${/ملغي|لم يحضر/.test(x.status) ? 'dim' : ''}" style="${tVars(x.type)}">
         <td class="tm">${fmtTime(x.time)} <small>${ampm(x.time)}</small></td>
-        <td class="nm">${esc(x.name)}${x.type ? `<span class="ttag">${x.type === FOLLOWUP ? '🔁 ' : ''}${esc(x.type)}</span>` : ''}${i === nextI ? ' <span class="nx">الجاي</span>' : ''}</td>
+        <td class="nm">${esc(x.name)}${i === nextI ? ' <span class="nx">الجاي</span>' : ''}</td>
+        <td>${x.type ? `<span class="ttag" style="margin:0">${x.type === FOLLOWUP ? '🔁 ' : ''}${esc(x.type)}</span>` : '<span class="muted">—</span>'}</td>
         <td>${esc(x.level || '—')}</td>
         <td class="en">${x.engineer ? esc(x.engineer) : '<span class="muted">—</span>'}</td>
-        <td><span class="sp" style="--c:${ACOL[x.status] || '#c4d0de'}">${esc(x.status || '—')}</span></td></tr>`).join('');
+        <td><span class="sp" style="--c:${ACOL[x.status] || '#c4d0de'}">${esc(x.status || '—')}</span></td>
+        <td>${x.order ? `<span class="sp" style="--c:${OCOL[x.orderStatus] || '#c4d0de'}" title="${esc(x.order)}">${esc(x.orderStatus || 'من غير حالة')}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('');
     const oRows = (o.counts[''] ? [...o.statuses, ''] : o.statuses).map(s => [s || 'من غير حالة', o.counts[s] || 0, OCOL[s]]);
     const weekRows = [['استلام متوقع', o.dueWeek, '#00dfbe'], ['مواعيد', a.week, '#3370e7'], ['مستني تأكيد', a.pending, '#f2b84b']];
     if (r.money) weekRows.push(['الباقي فلوس', money(r.money.remaining), '#093c71']);
@@ -566,7 +568,7 @@ async function loadDash(){
           <button class="dchip ${isToday ? 'on' : ''}" data-dd="0">النهاردة</button>
           <button class="dchip" data-dd="1" title="اليوم اللي بعده">←</button>
           <input type="date" class="dchip" id="dashDay" value="${esc(r.day)}"></span><span class="livetag"><span class="live"></span>لايف <span class="muted" style="font-weight:700">آخر تحديث ${fmtTime(nowT)} ${ampm(nowT)}</span></span></div>
-        <div class="tw">${list.length ? `<table><thead><tr><th>الساعة</th><th>الاسم</th><th>مستوى البتر</th><th>المهندس</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">مفيش مواعيد ${isToday ? 'النهاردة' : 'في اليوم ده'}</div>`}</div></div>
+        <div class="tw">${list.length ? `<table><thead><tr><th>الساعة</th><th>الاسم</th><th>نوع الحجز</th><th>مستوى البتر</th><th>المهندس</th><th>حالة الحجز</th><th>حالة الطلب</th></tr></thead><tbody>${rows}</tbody></table>` : `<div class="empty">مفيش مواعيد ${isToday ? 'النهاردة' : 'في اليوم ده'}</div>`}</div></div>
       <div class="tiles">
         ${tile('a', 'حجوزات ' + dayLabel, a.todayTotal, a.statuses.map(s => [s, a.today[s] || 0, ACOL[s]]))}
         ${tile('o', 'الطلبات المفتوحة', o.open, oRows)}
