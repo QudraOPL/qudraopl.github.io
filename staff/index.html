@@ -388,6 +388,29 @@ async function newApptForm(pre){
     s.appendChild(box);
     box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { box.remove(); res(b.dataset.a === '1'); });
   });
+  // الموبايل ده ليه حجز جاي لسه ما حضرش أو طلب مفتوح؟ بنسأل مرة لكل رقم
+  let phoneOk = '';
+  const phoneCheck = async () => {
+    const ph = v('b_phone').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
+    if (ph.length < 11 || ph === phoneOk) return true;
+    let r; try { r = await api('phoneCheck', { phone: ph }); } catch (e) { return true; }
+    const appts = r.appts || [], orders = pre ? [] : (r.orders || []);   // حجز المتابعة: العميل أكيد ليه طلب، فمش بنبّه عليه
+    if (!appts.length && !orders.length) { phoneOk = ph; return true; }
+    const nm = (appts[0] || orders[0]).name;
+    const ok = await new Promise(res => {
+      const box = document.createElement('div'); box.className = 'warnpop';
+      box.innerHTML = `<div class="wp"><div class="wi">⚠️</div><h3>الحالة دي متسجلة</h3>
+        <p>رقم الموبايل <b dir="ltr">${esc(ph)}</b> متسجل باسم <b>${esc(nm)}</b></p>
+        <div class="wl">${appts.map(a => `<div>📅 عنده حجز <b>${fmtDay(a.date)}</b> الساعة <b>${fmtTime(a.time)} ${ampm(a.time)}</b>${a.type ? ` <span class="muted">— ${esc(a.type)}</span>` : ''} <span class="muted">(${esc(a.status)})</span></div>`).join('')}
+          ${orders.map(o => `<div>📦 عنده طلب <b dir="ltr">${esc(o.id)}</b> <span class="muted">— ${esc(o.status || 'من غير حالة')}</span></div>`).join('')}</div>
+        <div class="grid2"><button class="btn ghost" data-a="0">إلغاء</button><button class="btn" data-a="1">احجز برضه</button></div></div>`;
+      s.appendChild(box);
+      box.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { box.remove(); res(b.dataset.a === '1'); });
+    });
+    if (ok) phoneOk = ph;
+    return ok;
+  };
+  s.querySelector('#b_phone').onchange = () => phoneCheck();
   s.querySelector('#b_time').onchange = async e => {
     force = false; const x = SLOTS[e.target.value];
     if (x && x.booked.length) { force = await takenPopup(x.time, x.booked);
@@ -406,6 +429,7 @@ async function newApptForm(pre){
     const b = s.querySelector('#b_go'), err = s.querySelector('#b_err'); err.classList.add('hidden');
     if (!v('b_name').trim() || !v('b_phone').trim()) { err.textContent = 'اكتب الاسم والموبايل'; err.classList.remove('hidden'); return; }
     if (!v('b_time')) { err.textContent = 'اختار يوم فيه مواعيد'; err.classList.remove('hidden'); return; }
+    if (!(await phoneCheck())) return;
     const x = SLOTS[v('b_time')];
     if (x && x.booked.length && !force) { force = await takenPopup(x.time, x.booked); if (!force) return; }
     busy(b, true);
