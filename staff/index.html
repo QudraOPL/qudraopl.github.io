@@ -389,9 +389,10 @@ function portalExistsPopup(a, x){
 }
 const portalMsg = p => !p ? '' : p.error ? '⚠️ ملف البورتال ما اتعملش: ' + p.error : p.existing ? `العميل ليه ملف في البورتال \u2068${p.fileNo}\u2069` : `اتعمل ملف في البورتال \u2068${p.fileNo}\u2069`;
 async function pub(action, data = {}){ const r = await fetch(API_URL, { method:'POST', body: JSON.stringify({ action, ...data }) }); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'حصل خطأ'); return j; }
-async function newApptForm(pre){
+async function newApptForm(pre, edit){
   pre = pre && pre.name ? pre : null;
-  const title = pre ? 'حجز متابعة' : 'حجز جديد';
+  edit = edit && edit.ref ? edit : null;   // تعديل حجز موجود: نفس الفورم متملي ببيانات الحجز
+  const title = edit ? 'تعديل الحجز' : pre ? 'حجز متابعة' : 'حجز جديد';
   const s = modal(`<h3>${title}</h3><div class="center"><span class="spinner"></span></div>`);
   let cfg, orgs = [];
   try { [cfg, orgs] = await Promise.all([pub('config'), api('portalOrgs').then(r => r.orgs).catch(() => null)]); }
@@ -400,7 +401,7 @@ async function newApptForm(pre){
   s.innerHTML = `<h3>${title}</h3>
     <div class="field"><label class="f">الاسم <span class="req">*</span></label><input class="input" id="b_name"></div>
     <div class="field"><label class="f">الموبايل <span class="req">*</span></label><input class="input" id="b_phone" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"></div>
-    <div class="grid2"><div class="field"><label class="f">اليوم</label><input class="input" type="date" id="b_date" min="${cfg.today}" max="${max}" value="${cfg.today}"></div>
+    <div class="grid2"><div class="field"><label class="f">اليوم</label><input class="input" type="date" id="b_date" min="${edit && edit.date < cfg.today ? edit.date : cfg.today}" max="${max}" value="${edit ? edit.date : cfg.today}"></div>
       <div class="field"><label class="f">الساعة</label><select class="input" id="b_time"><option>…</option></select></div></div>
     <div id="b_dayerr" class="muted" style="margin:-4px 0 8px;font-size:13px"></div>
     <div class="grid2"><div class="field"><label class="f">نوع الزيارة</label><select class="input" id="b_type">${(cfg.visitTypes||[]).map(t => `<option>${esc(t)}</option>`).join('')}</select></div>
@@ -412,14 +413,19 @@ async function newApptForm(pre){
     <div class="field"><label class="f">ملاحظات</label><input class="input" id="b_notes"></div>
     <p class="muted" id="b_info" style="font-size:13px;margin:4px 0 12px"></p>
     <div id="b_err" class="err hidden"></div>
-    <div class="grid2"><button class="btn ghost" onclick="closeModal()">إلغاء</button><button class="btn" id="b_go">حجز</button></div>`;
+    <div class="grid2"><button class="btn ghost" onclick="closeModal()">إلغاء</button><button class="btn" id="b_go">${edit ? 'حفظ التعديل' : 'حجز'}</button></div>`;
   // كل مواعيد اليوم بتظهر، والمحجوز مكتوب جنبه "محجوز". لو اخترت ميعاد محجوز بيطلعلك تنبيه بمين الحاجز
   let SLOTS = {}, force = false;
   const loadSlots = async () => {
     const sel = s.querySelector('#b_time'), info = s.querySelector('#b_dayerr'), d = s.querySelector('#b_date').value;
     sel.innerHTML = '<option>…</option>'; info.textContent = ''; force = false; SLOTS = {};
-    try { const r = await api('daySlots', { date: d }); r.slots.forEach(x => SLOTS[x.time] = x);
-      const first = r.slots.find(x => x.available);
+    try { const r = await api('daySlots', { date: d });
+      if (edit) {   // الحجز نفسه مش بيتحسب "محجوز" على نفسه
+        r.slots.forEach(x => { const n = x.booked.length; x.booked = x.booked.filter(b => b.ref !== edit.ref); if (x.booked.length < n && !x.booked.length) x.available = true; });
+        if (d === edit.date && !r.slots.some(x => x.time === edit.time)) r.slots.unshift({ time: edit.time, available: true, booked: [] });
+      }
+      r.slots.forEach(x => SLOTS[x.time] = x);
+      const first = edit && d === edit.date ? SLOTS[edit.time] : r.slots.find(x => x.available);
       sel.innerHTML = r.slots.length ? r.slots.map(x => `<option value="${esc(x.time)}" ${first && x.time === first.time ? 'selected' : ''}>${fmtTime(x.time)} ${ampm(x.time)}${x.booked.length ? ' — محجوز' : ''}</option>`).join('') : '<option value="">مفيش مواعيد في اليوم ده</option>';
       if (r.slots.length && !first) info.textContent = 'كل مواعيد اليوم ده محجوزة.'; }
     catch (e) { sel.innerHTML = '<option value="">—</option>'; info.textContent = e.message; }
@@ -439,7 +445,7 @@ async function newApptForm(pre){
     const ph = v('b_phone').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '');
     if (ph.length < 11 || ph === phoneOk) return true;
     let r; try { r = await api('phoneCheck', { phone: ph }); } catch (e) { return true; }
-    const appts = r.appts || [], orders = pre ? [] : (r.orders || []);   // حجز المتابعة: العميل أكيد ليه طلب، فمش بنبّه عليه
+    const appts = (r.appts || []).filter(a => !edit || a.ref !== edit.ref), orders = pre || edit ? [] : (r.orders || []);   // حجز المتابعة: العميل أكيد ليه طلب، فمش بنبّه عليه
     if (!appts.length && !orders.length) { phoneOk = ph; return true; }
     const nm = (appts[0] || orders[0]).name;
     const ok = await new Promise(res => {
@@ -464,8 +470,16 @@ async function newApptForm(pre){
   s.querySelector('#b_date').onchange = loadSlots; loadSlots();
   const v = id => (s.querySelector('#' + id) || {}).value || '';
   const setv = (id, val) => { const el = s.querySelector('#' + id); if (el && val) el.value = val; };
-  const fromRef = pre && !pre.phone ? pre.ref : '';   // الموظف مش شايف رقم الحالة: السيرفر بياخده من الحجز القديم
-  if (fromRef) { const ph = s.querySelector('#b_phone'); ph.disabled = true; ph.placeholder = 'رقم الحالة متسجل (مخفي)'; }
+  const fromRef = pre && !pre.phone ? pre.ref : '';
+  const hidePhone = edit && !edit.phone;   // تعديل من موظف مش شايف الرقم: الرقم بيفضل زي ما هو   // الموظف مش شايف رقم الحالة: السيرفر بياخده من الحجز القديم
+  if (fromRef || hidePhone) { const ph = s.querySelector('#b_phone'); ph.disabled = true; ph.placeholder = 'رقم الحالة متسجل (مخفي)'; }
+  if (edit) {   // لو نوع الزيارة أو المستوى القديم مش في القايمة دلوقتي، نضيفه عشان ميتغيرش لوحده
+    [['b_type', edit.type], ['b_level', edit.level]].forEach(([id, val]) => { const el = s.querySelector('#' + id);
+      if (val && ![...el.options].some(o => o.value === val)) el.insertAdjacentHTML('beforeend', `<option>${esc(val)}</option>`); });
+    if (edit.orgId && s.querySelector('#b_org') && ![...s.querySelector('#b_org').options].some(o => o.value === edit.orgId))
+      s.querySelector('#b_org').insertAdjacentHTML('beforeend', `<option value="${esc(edit.orgId)}">${esc(edit.org || edit.orgId)}</option>`); }
+  if (edit) { setv('b_name', edit.name); setv('b_phone', edit.phone); setv('b_nid', edit.nationalId); setv('b_guard', edit.guardian);
+    setv('b_org', edit.orgId); setv('b_level', edit.level); setv('b_type', edit.type); setv('b_notes', edit.notes); phoneOk = edit.phone || ''; }
   if (pre) { setv('b_name', pre.name); setv('b_phone', pre.phone); setv('b_nid', pre.nationalId); setv('b_guard', pre.guardian);
     setv('b_org', pre.orgId); setv('b_level', pre.level); setv('b_type', FOLLOWUP); }
   const info = () => { s.querySelector('#b_info').textContent = v('b_type') === FOLLOWUP
@@ -474,12 +488,22 @@ async function newApptForm(pre){
   s.querySelector('#b_type').onchange = info; info();
   s.querySelector('#b_go').onclick = async () => {
     const b = s.querySelector('#b_go'), err = s.querySelector('#b_err'); err.classList.add('hidden');
-    if (!v('b_name').trim() || (!v('b_phone').trim() && !fromRef)) { err.textContent = 'اكتب الاسم والموبايل'; err.classList.remove('hidden'); return; }
+    if (!v('b_name').trim() || (!v('b_phone').trim() && !fromRef && !hidePhone)) { err.textContent = 'اكتب الاسم والموبايل'; err.classList.remove('hidden'); return; }
     if (!v('b_time')) { err.textContent = 'اختار يوم فيه مواعيد'; err.classList.remove('hidden'); return; }
     if (!(await phoneCheck())) return;
     const x = SLOTS[v('b_time')];
-    if (x && x.booked.length && !force) { force = await takenPopup(x.time, x.booked); if (!force) return; }
+    if (x && x.booked.length && !force && !(edit && v('b_date') === edit.date && v('b_time') === edit.time)) { force = await takenPopup(x.time, x.booked); if (!force) return; }
     busy(b, true);
+    if (edit) {
+      try { const r = await api('editAppt', { ref: edit.ref, name: v('b_name'), phone: hidePhone ? '' : v('b_phone'), date: v('b_date'), time: v('b_time'), type: v('b_type'), level: v('b_level'),
+          nationalId: v('b_nid'), guardian: v('b_guard'), orgId: orgs ? v('b_org') : (edit.orgId || ''), notes: v('b_notes'), force });
+        closeModal(); toast(r.changed ? 'اتحفظ التعديل' : 'مفيش حاجة اتغيرت'); { const [f0, t0] = rangeFor(); if (r.date < f0 || r.date > t0) AR = { start: r.date }; } viewAppts(); }
+      catch (e) { busy(b, false); if (e.message === 'AUTH') return;
+        if (e.message.indexOf('TAKEN:') === 0) { const who = e.message.slice(6).split('، ').map(n => ({ name: n }));
+          if (await takenPopup(v('b_time'), who)) { force = true; s.querySelector('#b_go').click(); } else loadSlots(); return; }
+        err.textContent = e.message; err.classList.remove('hidden'); }
+      return;
+    }
     try { const r = await api('createAppt', { name: v('b_name'), phone: v('b_phone'), date: v('b_date'), time: v('b_time'), type: v('b_type'), level: v('b_level'),
         nationalId: v('b_nid'), guardian: v('b_guard'), orgId: v('b_org'), notes: v('b_notes'), force, fromRef });
       closeModal(); toast(`اتعمل الحجز \u2068${r.ref}\u2069`); { const [f0, t0] = rangeFor(); if (r.date < f0 || r.date > t0) AR = { start: r.date }; } viewAppts(); }
@@ -695,6 +719,7 @@ async function viewAppts(){
           ${can('appts.status') ? `<select class="status-sel ${stClass(a.status)}" data-st="${esc(a.ref)}">${r.statuses.map(s => `<option ${s===a.status?'selected':''}>${esc(s)}</option>`).join('')}</select>` : `<span class="pill">${esc(a.status||'—')}</span>`}
           ${a.photos && can('photos.view') ? `<button class="btn ghost sm" data-ph="${esc(a.ref)}">📷 الصور (${nf.format(a.photos)})</button>` : ''}
           ${a.phone ? `<button class="btn ghost sm wa" data-wa="${esc(a.ref)}">${WA_ICON}واتساب</button>` : ''}
+          ${can('appts.create') ? `<button class="btn ghost sm" data-ed="${esc(a.ref)}" title="تعديل بيانات الحجز">✏️ تعديل</button>` : ''}
         </div></div></div>`;
     // كل أيام الأسبوع المعروض، حتى الفاضية
     let cols = []; for (let i = 0; i < 7; i++) cols.push(addDay(from, i));
@@ -708,6 +733,7 @@ async function viewAppts(){
     document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => waAppt(byRef[b.dataset.wa]));
     document.querySelectorAll('[data-hist]').forEach(b => b.onclick = () => showHistory(b.dataset.hist));
     document.querySelectorAll('[data-fu]').forEach(b => b.onclick = () => newApptForm(byRef[b.dataset.fu]));
+    document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => newApptForm(null, byRef[b.dataset.ed]));
     document.querySelectorAll('[data-eng]').forEach(b => b.onclick = async () => {
       const a = byRef[b.dataset.eng], eng = await pickEngineer(r.engineers || [], a, true);
       if (!eng || eng === a.engineer) return;
