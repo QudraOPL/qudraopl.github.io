@@ -683,7 +683,7 @@ async function viewAppts(){
     let html = types.length > 1 ? `<div class="tlegend">${types.map(t => `<span style="${tVars(t)}">${esc(t)}</span>`).join('')}</div>` : '', day = '', list = r.appts;
     const td = toYmd(new Date());
     const card = a => `<div class="card appt ${a.type ? 'tc' : ''}" data-ref="${esc(a.ref)}" style="${tVars(a.type)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
-        <div class="name">${esc(a.name)}</div><a class="tel" href="tel:${esc(a.phone)}">${esc(a.phone)}</a>
+        <div class="name">${esc(a.name)}</div>
         <div class="meta"><span class="pill ${a.type ? 'tp' : ''}">${a.type === FOLLOWUP ? '🔁 ' : ''}${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}${a.fileNo?`<span class="pill file">📁 ملف <span dir="ltr">${esc(a.fileNo)}</span></span>`:''}${a.org?`<span class="pill">🏢 ${esc(a.org)}</span>`:''}${a.engineer?(can('appts.status') && a.status === 'تم الحضور' ? `<button class="pill eng" data-eng="${esc(a.ref)}" title="تغيير المهندس">👷 ${esc(a.engineer)} ✎</button>` : `<span class="pill eng">👷 ${esc(a.engineer)}</span>`):''}</div>
         ${a.status === 'تم الحضور' && a.type !== FOLLOWUP && can('appts.create') ? `<button class="btn ghost sm" data-fu="${esc(a.ref)}" style="margin-top:6px">🔁 حجز متابعة</button>` : ''}
         ${a.status === 'تم الحضور' && !a.fileNo && a.type !== FOLLOWUP && can('appts.status') ? `<button class="btn ghost sm" data-pr="${esc(a.ref)}" style="margin-top:6px">📁 ملف البورتال ما اتعملش، حاول تاني</button>` : ''}
