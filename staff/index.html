@@ -480,7 +480,7 @@ async function newApptForm(pre){
     busy(b, true);
     try { const r = await api('createAppt', { name: v('b_name'), phone: v('b_phone'), date: v('b_date'), time: v('b_time'), type: v('b_type'), level: v('b_level'),
         nationalId: v('b_nid'), guardian: v('b_guard'), orgId: v('b_org'), notes: v('b_notes'), force });
-      closeModal(); toast(`اتعمل الحجز \u2068${r.ref}\u2069`); AR = { mode:'pick', from:r.date, to:r.date }; viewAppts(); }
+      closeModal(); toast(`اتعمل الحجز \u2068${r.ref}\u2069`); { const [f0, t0] = rangeFor(); if (r.date < f0 || r.date > t0) AR = { start: r.date }; } viewAppts(); }
     catch (e) {
       busy(b, false);
       if (e.message === 'AUTH') return;
@@ -566,7 +566,7 @@ function startApp(){
   $('#tabsIn').innerHTML = tabs.map(([k,l]) => `<button data-tab="${k}">${ICONS[k]}${l}</button>`).join('');
   $('#tabs').classList.remove('hidden');
   $('#tabsIn').onclick = e => { const b = e.target.closest('[data-tab]'); if (!b) return;
-    if (b.dataset.tab === 'appts') AR = { mode:'all', from:'', to:'' };
+    if (b.dataset.tab === 'appts') AR = { start: '' };
     if (b.dataset.tab === 'orders') OQ = { q:'', status:'' };
     go(b.dataset.tab); };
   go(tabs.some(t => t[0] === VIEW) ? VIEW : tabs[0][0]);
@@ -648,35 +648,40 @@ async function loadDash(){
       </div>`;
     document.querySelectorAll('#dash [data-go]').forEach(t => t.onclick = () => {
       if (t.dataset.go === 'o' && can('orders.view')) { OQ = { q:'', status:'' }; go('orders'); }
-      else if (t.dataset.go === 'a' && can('appts.view')) { AR = isToday ? { mode:'today', from:'', to:'' } : { mode:'pick', from:r.day, to:r.day }; go('appts'); } });
-    document.querySelectorAll('#dash tbody tr').forEach(t => t.onclick = () => { if (can('appts.view')) { AR = isToday ? { mode:'today', from:'', to:'' } : { mode:'pick', from:r.day, to:r.day }; go('appts'); } });
+      else if (t.dataset.go === 'a' && can('appts.view')) { AR = { start: isToday ? '' : r.day }; go('appts'); } });
+    document.querySelectorAll('#dash tbody tr').forEach(t => t.onclick = () => { if (can('appts.view')) { AR = { start: isToday ? '' : r.day }; go('appts'); } });
     document.querySelectorAll('#dash [data-dd]').forEach(b => b.onclick = () => { const n = +b.dataset.dd; if (n === 0) { DASH_DAY = ''; loadDash(); } else dashShift(n); });
     $('#dashDay').onchange = e => { DASH_DAY = e.target.value || ''; e.target.blur(); loadDash(); };
   } catch (e) { if (e.message !== 'AUTH' && $('#dash')) $('#dash').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
 }
 
 /* ═══ المواعيد ═══ */
-let AR = { mode:'all', from:'', to:'' };
-function rangeFor(mode){ const t = new Date(); const d = n => { const x = new Date(t); x.setDate(t.getDate()+n); return toYmd(x); };
-  return mode === 'all' ? ['2000-01-01', '2100-12-31'] : mode === 'today' ? [d(0), d(0)] : mode === 'tomorrow' ? [d(1), d(1)] : mode === 'week' ? [d(0), d(6)] : [AR.from, AR.to]; }
+/* المواعيد بتتعرض أسبوع أسبوع: افتراضيًا الأسبوع اللي إحنا فيه (من السبت للجمعة)،
+   ولو اخترت يوم من الكالندر بيعرض ٧ أيام تبدأ من اليوم ده. الأسهم بتنقل أسبوع لورا أو لقدام. */
+let AR = { start: '' };
+const addDay = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return toYmd(x); };
+function thisWeekStart(){ const t = toYmd(new Date()); return addDay(t, -((new Date(t + 'T12:00:00').getDay() + 1) % 7)); }
+function rangeFor(){ const f = AR.start || thisWeekStart(); return [f, addDay(f, 6)]; }
 function stClass(s){ return /مؤكد|تم الحضور|تم الاستلام|جاهز/.test(s) ? 'st-ok' : /ملغي|لم يحضر/.test(s) ? 'st-bad' : 'st-wait'; }
 async function viewAppts(){
-  const [from, to] = rangeFor(AR.mode);
+  const [from, to] = rangeFor();
   $('#main').innerHTML = `<div class="toolbar">
-    ${[['all','الكل'],['today','النهاردة'],['tomorrow','بكرة'],['week','الأسبوع']].map(([k,l]) => `<button class="chip ${AR.mode===k?'on':''}" data-m="${k}">${l}</button>`).join('')}
-    <input type="date" class="date-in" id="pick" value="${AR.mode==='pick'?AR.from:''}">
+    <button class="chip" id="wPrev" title="الأسبوع اللي قبله">→</button>
+    <button class="chip ${AR.start ? '' : 'on'}" id="wNow">الأسبوع ده</button>
+    <button class="chip" id="wNext" title="الأسبوع اللي بعده">←</button>
+    <input type="date" class="date-in" id="pick" value="${AR.start || ''}">
+    <span class="muted" style="font-size:13px;font-weight:700">من ${fmtDay(from)} لـ ${fmtDay(to)}</span>
     ${can('appts.create') ? '<span style="flex:1"></span><button class="btn sm" id="newAppt">+ حجز جديد</button>' : ''}</div><div id="list"><div class="center"><span class="spinner"></span></div></div>`;
-  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { AR.mode = b.dataset.m; viewAppts(); });
-  $('#pick').onchange = e => { if (!e.target.value) return; AR = { mode:'pick', from:e.target.value, to:e.target.value }; viewAppts(); };
+  $('#wPrev').onclick = () => { AR = { start: addDay(from, -7) }; viewAppts(); };
+  $('#wNext').onclick = () => { AR = { start: addDay(from, 7) }; viewAppts(); };
+  $('#wNow').onclick = () => { AR = { start: '' }; viewAppts(); };
+  $('#pick').onchange = e => { if (!e.target.value) return; AR = { start: e.target.value }; viewAppts(); };
   if ($('#newAppt')) $('#newAppt').onclick = newApptForm;
   try {
     const r = await api('appts', { from, to });
-    if (!r.appts.length) { $('#list').innerHTML = `<div class="card empty">${AR.mode === 'all' ? 'مفيش مواعيد لسه' : 'مفيش مواعيد في الفترة دي'}</div>`; return; }
     const types = [...new Set(r.appts.map(a => a.type).filter(Boolean))];
     let html = types.length > 1 ? `<div class="tlegend">${types.map(t => `<span style="${tVars(t)}">${esc(t)}</span>`).join('')}</div>` : '', day = '', list = r.appts;
     const td = toYmd(new Date());
-    let past = [];
-    if (AR.mode === 'all') { past = list.filter(a => a.date < td).reverse(); list = list.filter(a => a.date >= td); }
     const card = a => `<div class="card appt ${a.type ? 'tc' : ''}" data-ref="${esc(a.ref)}" style="${tVars(a.type)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
         <div class="name">${esc(a.name)}</div><a class="tel" href="tel:${esc(a.phone)}">${esc(a.phone)}</a>
         <div class="meta"><span class="pill ${a.type ? 'tp' : ''}">${a.type === FOLLOWUP ? '🔁 ' : ''}${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}${a.fileNo?`<span class="pill file">📁 ملف <span dir="ltr">${esc(a.fileNo)}</span></span>`:''}${a.org?`<span class="pill">🏢 ${esc(a.org)}</span>`:''}${a.engineer?(can('appts.status') && a.status === 'تم الحضور' ? `<button class="pill eng" data-eng="${esc(a.ref)}" title="تغيير المهندس">👷 ${esc(a.engineer)} ✎</button>` : `<span class="pill eng">👷 ${esc(a.engineer)}</span>`):''}</div>
@@ -689,16 +694,13 @@ async function viewAppts(){
           ${a.photos && can('photos.view') ? `<button class="btn ghost sm" data-ph="${esc(a.ref)}">📷 الصور (${nf.format(a.photos)})</button>` : ''}
           <button class="btn ghost sm wa" data-wa="${esc(a.ref)}">${WA_ICON}واتساب</button>
         </div></div></div>`;
-    // الأيام: في "الكل" الأيام اللي فيها مواعيد بس، وفي باقي الفلاتر كل أيام الفترة حتى لو فاضية
-    const days = l => [...new Set(l.map(a => a.date))];
-    let cols = days(list);
-    if (AR.mode !== 'all') { cols = []; for (let d = from, i = 0; d <= to && i < 14; i++) { cols.push(d); const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 1); d = toYmd(x); } }
+    // كل أيام الأسبوع المعروض، حتى الفاضية
+    let cols = []; for (let i = 0; i < 7; i++) cols.push(addDay(from, i));
     cols = cols.filter(d => new Date(d + 'T12:00:00').getDay() !== 5 || list.some(a => a.date === d));   // الجمعة إجازة: مبتظهرش لو فاضية
     const board = (dl, l, cls) => `<div class="board ${cls || ''}">${dl.map(d => { const items = l.filter(a => a.date === d);
       return `<div class="dcol" style="${dayVars(d)}"><div class="dh ${d === td ? 'today' : ''}"><span>${fmtDay(d)}</span><span class="n">${nf.format(items.length)}</span></div>
         ${items.length ? items.map(card).join('') : '<div class="dempty">مفيش مواعيد</div>'}</div>`; }).join('')}</div>`;
-    html += list.length || AR.mode !== 'all' ? board(cols, list) : '<div class="card empty">مفيش مواعيد جاية</div>';
-    if (past.length) html += `<div class="past-h">مواعيد فاتت</div>` + board(days(past), past, 'past');
+    html += board(cols, list);
     $('#list').innerHTML = html;
     const byRef = Object.fromEntries(r.appts.map(a => [a.ref, a]));
     document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => waAppt(byRef[b.dataset.wa]));
