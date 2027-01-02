@@ -168,6 +168,9 @@ input.dchip{padding:2px 8px;max-width:150px}
   .tw td.lv::before{content:'• '}
   .tw td.tt + td.lv.e + td.en::before{content:''}
 }
+.lt{font-size:11px;background:#d64545;color:#fff;border-radius:999px;padding:0 7px;font-weight:800;vertical-align:middle}
+.tw tr.late td{background:rgba(214,69,69,.08)}
+@media(max-width:619px){.tw tr.late{background:rgba(214,69,69,.08)}.tw tr.late td{background:none}}
 .nx{font-size:11px;background:var(--teal);color:#063b33;border-radius:999px;padding:0 7px;font-weight:800;vertical-align:middle}
 .sp{font-size:12px;font-weight:800;border-radius:999px;padding:1px 8px;background:color-mix(in srgb,var(--c) 18%,#fff);color:var(--ink);border:1px solid color-mix(in srgb,var(--c) 55%,#fff)}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}
@@ -606,6 +609,8 @@ function go(v){ VIEW = v; document.body.classList.toggle('wide', v === 'appts');
    كل 15 ثانية بنسأل السيرفر: فيه حاجة اتغيرت في الطلبات أو المواعيد؟ لو آه، الشاشة بتتحدث لوحدها. */
 let STAMP = '', POLL = null;
 function startPoll(){ clearInterval(POLL); POLL = setInterval(poll, 10000); }
+// كل دقيقة اللوحة بتتحدث لوحدها عشان "الجاي" و"متأخر" يمشوا مع الساعة حتى لو مفيش حاجة اتغيرت
+setInterval(() => { if (VIEW === 'dash' && !document.hidden && ME && !$('#modalRoot').innerHTML) loadDash(); }, 60000);
 async function poll(){
   if (document.hidden || !ME || !TOKEN) return;
   try {
@@ -647,9 +652,11 @@ async function loadDash(){
     const isToday = r.day === r.today;
     const dayLabel = isToday ? 'النهاردة' : r.day === toYmd(new Date(ymdToDate(r.today).getTime() + 864e5)) ? 'بكرة' : r.day === toYmd(new Date(ymdToDate(r.today).getTime() - 864e5)) ? 'امبارح' : fmtDay(r.day);
     const nextI = isToday ? list.findIndex(x => x.time >= nowT && !/ملغي|لم يحضر|تم الحضور/.test(x.status)) : -1;
-    const rows = list.map((x, i) => `<tr class="tc ${i === nextI ? 'next' : ''} ${/ملغي|لم يحضر/.test(x.status) ? 'dim' : ''}" style="${tVars(x.type)}">
+    // متأخر: ميعاده النهاردة وساعته عدّت ولسه متسجلش حضور / لم يحضر / ملغي
+    const isLate = x => isToday && x.time < nowT && !/ملغي|لم يحضر|تم الحضور/.test(x.status);
+    const rows = list.map((x, i) => `<tr class="tc ${i === nextI ? 'next' : ''} ${isLate(x) ? 'late' : ''} ${/ملغي|لم يحضر/.test(x.status) ? 'dim' : ''}" style="${tVars(x.type)}">
         <td class="tm">${fmtTime(x.time)} <small>${ampm(x.time)}</small></td>
-        <td class="nm">${esc(x.name)}${i === nextI ? ' <span class="nx">الجاي</span>' : ''}</td>
+        <td class="nm">${esc(x.name)}${i === nextI ? ' <span class="nx">الجاي</span>' : ''}${isLate(x) ? ' <span class="lt">متأخر</span>' : ''}</td>
         <td class="tt ${x.type ? '' : 'e'}">${x.type ? `<span class="ttag" style="margin:0">${x.type === FOLLOWUP ? '🔁 ' : ''}${esc(x.type)}</span>` : '<span class="muted">—</span>'}</td>
         <td class="lv ${x.level ? '' : 'e'}">${esc(x.level || '—')}</td>
         <td class="en ${x.engineer ? '' : 'e'}">${x.engineer ? `<span class="m">👷 </span>${esc(x.engineer)}` : '<span class="muted">—</span>'}</td>
