@@ -142,6 +142,32 @@ input.dchip{padding:2px 8px;max-width:150px}
 .tw td.tm{font-weight:800;color:var(--navy)}.tw td.tm small{color:var(--muted);font-size:11px}
 .tw tr{cursor:pointer}.tw tr.dim{opacity:.5}
 .tw tr.next td{background:rgba(0,223,190,.1)}
+.tw td .m{display:none}
+/* الموبايل: كل ميعاد كارت صغير من سطرين بدل الجدول عشان كل الأعمدة تبان من غير scroll */
+@media(max-width:619px){
+  .dash{height:auto;min-height:0}
+  .dtable{flex:none;min-height:0}
+  .tw{margin:0;overflow:visible;flex:none}
+  .tw td.os{flex-basis:100%;margin:0}
+  .tw thead{display:none}
+  .tw table,.tw tbody{display:block;width:100%}
+  .tw tr{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;padding:9px 10px;border-bottom:1px solid var(--line)}
+  .tw tr.tc{box-shadow:inset -4px 0 0 var(--tc)}
+  .tw tr.next{background:rgba(0,223,190,.1)}
+  .tw tr.next td{background:none}
+  .tw td{padding:0;border:0;font-size:13px}
+  .tw tr.tc td.tm{box-shadow:none}
+  .tw td.tm{order:1;min-width:58px}
+  .tw td.nm{order:2;flex:1;min-width:0;font-size:14.5px}
+  .tw td.st{order:3}
+  .tw tr::after{content:'';order:4;flex-basis:100%;height:0}
+  .tw td.tt{order:5}.tw td.lv{order:6;color:var(--muted);font-weight:700}
+  .tw td.en{order:7;font-weight:700}.tw td.os{order:8}
+  .tw td.e{display:none}
+  .tw td .m{display:inline}
+  .tw td.lv::before{content:'• '}
+  .tw td.tt + td.lv.e + td.en::before{content:''}
+}
 .nx{font-size:11px;background:var(--teal);color:#063b33;border-radius:999px;padding:0 7px;font-weight:800;vertical-align:middle}
 .sp{font-size:12px;font-weight:800;border-radius:999px;padding:1px 8px;background:color-mix(in srgb,var(--c) 18%,#fff);color:var(--ink);border:1px solid color-mix(in srgb,var(--c) 55%,#fff)}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;flex:none}
@@ -578,11 +604,11 @@ async function loadDash(){
     const rows = list.map((x, i) => `<tr class="tc ${i === nextI ? 'next' : ''} ${/ملغي|لم يحضر/.test(x.status) ? 'dim' : ''}" style="${tVars(x.type)}">
         <td class="tm">${fmtTime(x.time)} <small>${ampm(x.time)}</small></td>
         <td class="nm">${esc(x.name)}${i === nextI ? ' <span class="nx">الجاي</span>' : ''}</td>
-        <td>${x.type ? `<span class="ttag" style="margin:0">${x.type === FOLLOWUP ? '🔁 ' : ''}${esc(x.type)}</span>` : '<span class="muted">—</span>'}</td>
-        <td>${esc(x.level || '—')}</td>
-        <td class="en">${x.engineer ? esc(x.engineer) : '<span class="muted">—</span>'}</td>
-        <td><span class="sp" style="--c:${ACOL[x.status] || '#c4d0de'}">${esc(x.status || '—')}</span></td>
-        <td>${x.order ? `<span class="sp" style="--c:${OCOL[x.orderStatus] || '#c4d0de'}" title="${esc(x.order)}">${esc(x.orderStatus || 'من غير حالة')}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('');
+        <td class="tt ${x.type ? '' : 'e'}">${x.type ? `<span class="ttag" style="margin:0">${x.type === FOLLOWUP ? '🔁 ' : ''}${esc(x.type)}</span>` : '<span class="muted">—</span>'}</td>
+        <td class="lv ${x.level ? '' : 'e'}">${esc(x.level || '—')}</td>
+        <td class="en ${x.engineer ? '' : 'e'}">${x.engineer ? `<span class="m">👷 </span>${esc(x.engineer)}` : '<span class="muted">—</span>'}</td>
+        <td class="st"><span class="sp" style="--c:${ACOL[x.status] || '#c4d0de'}">${esc(x.status || '—')}</span></td>
+        <td class="os ${x.order ? '' : 'e'}">${x.order ? `<span class="m">📦 </span>` : ''}${x.order ? `<span class="sp" style="--c:${OCOL[x.orderStatus] || '#c4d0de'}" title="${esc(x.order)}">${esc(x.orderStatus || 'من غير حالة')}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('');
     const oRows = (o.counts[''] ? [...o.statuses, ''] : o.statuses).map(s => [s || 'من غير حالة', o.counts[s] || 0, OCOL[s]]);
     const weekRows = [['استلام متوقع', o.dueWeek, '#00dfbe'], ['مواعيد', a.week, '#3370e7'], ['مستني تأكيد', a.pending, '#f2b84b']];
     if (r.money) weekRows.push(['الباقي فلوس', money(r.money.remaining), '#093c71']);
