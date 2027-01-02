@@ -216,6 +216,22 @@ input.dchip{padding:2px 8px;max-width:150px}
 .log-i b.act{color:var(--navy)}
 .pill.fu{background:#efe8ff;color:#5a2fb0;font-weight:800}
 .card.appt.tc{border-inline-start:5px solid var(--tc)}
+/* ═══ المواعيد مقسمة أعمدة بأيام الأسبوع (من اليمين للشمال)، كل يوم بلون ═══ */
+body.wide .app{max-width:1500px}
+.board{display:flex;gap:12px;overflow-x:auto;align-items:flex-start;padding:2px 2px 10px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.dcol{flex:1 0 250px;max-width:360px;background:var(--db);border-radius:18px;padding:8px 8px 2px;border-top:5px solid var(--dc);scroll-snap-align:start;min-width:0}
+.dcol .dh{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:4px 6px 10px;font-weight:800;color:var(--dc);font-size:15px}
+.dcol .dh .n{background:var(--dc);color:#fff;border-radius:999px;font-size:12px;padding:1px 9px;min-width:24px;text-align:center}
+.dcol .dh.today::after{content:'النهاردة';font-size:11px;background:#fff;color:var(--dc);border-radius:999px;padding:1px 8px;margin-inline-start:auto}
+.dcol .dempty{color:var(--muted);font-size:13px;font-weight:700;text-align:center;padding:14px 6px 18px}
+.dcol .card.appt{display:block;padding:10px 12px;margin-bottom:8px}
+.dcol .appt .time{display:inline-flex;align-items:baseline;gap:4px;min-width:0;padding:3px 10px;font-size:14px;margin-bottom:6px}
+.dcol .appt .time small{display:inline}
+.dcol .appt .name{font-size:15px}
+.dcol .status-sel{flex:1;min-width:0}
+.past-h{font-weight:800;color:var(--muted);margin:22px 4px 8px;font-size:15px}
+.board.past .dcol{opacity:.85}
+@media(max-width:619px){.dcol{flex:0 0 84vw;max-width:none}}
 .pill.tp{background:var(--tb);color:var(--tc);font-weight:800}
 .ttag{font-size:11px;font-weight:800;color:var(--tc);background:var(--tb);border-radius:999px;padding:1px 7px;margin-inline-start:6px;white-space:nowrap}
 tr.tc td.tm{box-shadow:inset -4px 0 0 var(--tc)}
@@ -338,6 +354,9 @@ function typeColor(t){
   let h = 0; for (const ch of t) h = (h * 31 + ch.codePointAt(0)) >>> 0;
   return TYPE_SPARE[h % TYPE_SPARE.length];
 }
+// لون لكل يوم في الأسبوع (السبت لحد الجمعة)
+const DAY_COLORS = { 6: ['#1f5fd1', '#eef3fd'], 0: ['#0f766e', '#eaf6f4'], 1: ['#6d28d9', '#f3eefd'], 2: ['#be185d', '#fcedf4'], 3: ['#c2410c', '#fdf1e8'], 4: ['#15803d', '#ecf7ef'], 5: ['#4d5b70', '#f0f2f5'] };
+const dayVars = d => { const [c, b] = DAY_COLORS[new Date(d + 'T12:00:00').getDay()]; return `--dc:${c};--db:${b}`; };
 const tVars = t => { const [c, b] = typeColor(t); return `--tc:${c};--tb:${b}`; };
 /* ═══ اختيار المهندس المتابع (لما الحجز يتسجل "تم الحضور") ═══ */
 function pickEngineer(list, a, change){
@@ -553,7 +572,7 @@ function startApp(){
   go(tabs.some(t => t[0] === VIEW) ? VIEW : tabs[0][0]);
   startPoll();
 }
-function go(v){ VIEW = v; document.querySelectorAll('#tabsIn button').forEach(b => b.classList.toggle('on', b.dataset.tab === v));
+function go(v){ VIEW = v; document.body.classList.toggle('wide', v === 'appts'); document.querySelectorAll('#tabsIn button').forEach(b => b.classList.toggle('on', b.dataset.tab === v));
   ({ dash: viewDash, stock: viewStock, appts: viewAppts, orders: viewOrders, settings: viewSettings, users: viewUsers })[v](); window.scrollTo(0,0); }
 
 /* ═══ التحديث التلقائي ═══
@@ -655,12 +674,10 @@ async function viewAppts(){
     if (!r.appts.length) { $('#list').innerHTML = `<div class="card empty">${AR.mode === 'all' ? 'مفيش مواعيد لسه' : 'مفيش مواعيد في الفترة دي'}</div>`; return; }
     const types = [...new Set(r.appts.map(a => a.type).filter(Boolean))];
     let html = types.length > 1 ? `<div class="tlegend">${types.map(t => `<span style="${tVars(t)}">${esc(t)}</span>`).join('')}</div>` : '', day = '', list = r.appts;
-    if (AR.mode === 'all') { const td = toYmd(new Date()), up = list.filter(a => a.date >= td), past = list.filter(a => a.date < td).reverse(); list = up.concat(past.map(a => (a.past = 1, a))); }
-    let pastShown = false;
-    list.forEach(a => {
-      if (a.past && !pastShown) { pastShown = true; html += `<div class="day-h" style="color:var(--muted);margin-top:24px">مواعيد فاتت</div>`; }
-      if (a.date !== day) { day = a.date; html += `<div class="day-h">${fmtDay(day)}</div>`; }
-      html += `<div class="card appt ${a.type ? 'tc' : ''}" data-ref="${esc(a.ref)}" style="${tVars(a.type)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
+    const td = toYmd(new Date());
+    let past = [];
+    if (AR.mode === 'all') { past = list.filter(a => a.date < td).reverse(); list = list.filter(a => a.date >= td); }
+    const card = a => `<div class="card appt ${a.type ? 'tc' : ''}" data-ref="${esc(a.ref)}" style="${tVars(a.type)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
         <div class="name">${esc(a.name)}</div><a class="tel" href="tel:${esc(a.phone)}">${esc(a.phone)}</a>
         <div class="meta"><span class="pill ${a.type ? 'tp' : ''}">${a.type === FOLLOWUP ? '🔁 ' : ''}${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}${a.fileNo?`<span class="pill file">📁 ملف <span dir="ltr">${esc(a.fileNo)}</span></span>`:''}${a.org?`<span class="pill">🏢 ${esc(a.org)}</span>`:''}${a.engineer?(can('appts.status') && a.status === 'تم الحضور' ? `<button class="pill eng" data-eng="${esc(a.ref)}" title="تغيير المهندس">👷 ${esc(a.engineer)} ✎</button>` : `<span class="pill eng">👷 ${esc(a.engineer)}</span>`):''}</div>
         ${a.status === 'تم الحضور' && a.type !== FOLLOWUP && can('appts.create') ? `<button class="btn ghost sm" data-fu="${esc(a.ref)}" style="margin-top:6px">🔁 حجز متابعة</button>` : ''}
@@ -672,7 +689,16 @@ async function viewAppts(){
           ${a.photos && can('photos.view') ? `<button class="btn ghost sm" data-ph="${esc(a.ref)}">📷 الصور (${nf.format(a.photos)})</button>` : ''}
           <button class="btn ghost sm wa" data-wa="${esc(a.ref)}">${WA_ICON}واتساب</button>
         </div></div></div>`;
-    });
+    // الأيام: في "الكل" الأيام اللي فيها مواعيد بس، وفي باقي الفلاتر كل أيام الفترة حتى لو فاضية
+    const days = l => [...new Set(l.map(a => a.date))];
+    let cols = days(list);
+    if (AR.mode !== 'all') { cols = []; for (let d = from, i = 0; d <= to && i < 14; i++) { cols.push(d); const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 1); d = toYmd(x); } }
+    cols = cols.filter(d => new Date(d + 'T12:00:00').getDay() !== 5 || list.some(a => a.date === d));   // الجمعة إجازة: مبتظهرش لو فاضية
+    const board = (dl, l, cls) => `<div class="board ${cls || ''}">${dl.map(d => { const items = l.filter(a => a.date === d);
+      return `<div class="dcol" style="${dayVars(d)}"><div class="dh ${d === td ? 'today' : ''}"><span>${fmtDay(d)}</span><span class="n">${nf.format(items.length)}</span></div>
+        ${items.length ? items.map(card).join('') : '<div class="dempty">مفيش مواعيد</div>'}</div>`; }).join('')}</div>`;
+    html += list.length || AR.mode !== 'all' ? board(cols, list) : '<div class="card empty">مفيش مواعيد جاية</div>';
+    if (past.length) html += `<div class="past-h">مواعيد فاتت</div>` + board(days(past), past, 'past');
     $('#list').innerHTML = html;
     const byRef = Object.fromEntries(r.appts.map(a => [a.ref, a]));
     document.querySelectorAll('[data-wa]').forEach(b => b.onclick = () => waAppt(byRef[b.dataset.wa]));
