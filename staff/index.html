@@ -386,12 +386,13 @@ function portalExistsPopup(a, x){
     <div class="card" style="margin:0 0 12px;padding:12px 14px;box-shadow:none;border:1px solid var(--line)">
       <div class="name" style="font-size:16px">${esc(p.name || (a ? a.name : ''))}</div>
       <div class="muted">رقم الملف <b dir="ltr">${esc(p.fileNo)}</b></div></div>
+    ${p.visit ? `<p style="font-size:13.5px;margin:0 0 8px">📅 الزيارة اتسجلت في <b>${esc(p.visit)}</b> في ملفها بتاريخ الميعاد، ومتعلّم عليها «حضر».</p>` : ''}
     <p class="muted" style="font-size:13.5px;margin:0 0 14px">✅ مش هيتعمل فولدر جديد في البورتال. الحضور اتسجل في المواعيد واللوحة عادي${x.order ? `، والطلب <b dir="ltr">${esc(x.order)}</b>` : ''}${x.engineer ? ` — المهندس: ${esc(x.engineer)}` : ''}.</p>
     <div class="grid2">${a && a.phone ? '<button class="btn ghost" id="pxWa">ابعت للمريض واتساب</button>' : ''}<button class="btn" id="pxOk" ${a && a.phone ? '' : 'style="grid-column:1/-1"'}>تمام</button></div>`);
   s.querySelector('#pxOk').onclick = closeModal;
   if (s.querySelector('#pxWa')) s.querySelector('#pxWa').onclick = () => { closeModal(); if (a) waAppt(a); };
 }
-const portalMsg = p => !p ? '' : p.error ? '⚠️ ملف البورتال ما اتعملش: ' + p.error : p.existing ? `العميل ليه ملف في البورتال \u2068${p.fileNo}\u2069` : `اتعمل ملف في البورتال \u2068${p.fileNo}\u2069`;
+const portalMsg = p => !p ? '' : p.followup && p.notFound ? 'الحالة ملهاش ملف في البورتال، المتابعة اتسجلت هنا بس' : p.followup && !p.error ? `المتابعة اتسجلت في ملف \u2068${p.fileNo}\u2069 في البورتال` : p.error ? '⚠️ ملف البورتال ما اتعملش: ' + p.error : p.existing ? `العميل ليه ملف في البورتال \u2068${p.fileNo}\u2069` : `اتعمل ملف في البورتال \u2068${p.fileNo}\u2069`;
 async function pub(action, data = {}){ const r = await fetch(API_URL, { method:'POST', body: JSON.stringify({ action, ...data }) }); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'حصل خطأ'); return j; }
 async function newApptForm(pre, edit){
   pre = pre && pre.name ? pre : null;
@@ -749,7 +750,7 @@ async function viewAppts(){
       catch (e) { if (e.message !== 'AUTH') toast(e.message); } });
     document.querySelectorAll('[data-pr]').forEach(b => b.onclick = async () => { busy(b, true);
       try { const x = await api('portalRetry', { ref: b.dataset.pr });
-        if (x.portal && x.portal.existing && !x.portal.already) portalExistsPopup(byRef[b.dataset.pr], x); else toast(portalMsg(x.portal)); viewAppts(); }
+        if (x.portal && x.portal.existing && !x.portal.already && !x.portal.followup) portalExistsPopup(byRef[b.dataset.pr], x); else toast(portalMsg(x.portal)); viewAppts(); }
       catch (e) { if (e.message !== 'AUTH') toast(e.message); busy(b, false); } });
     document.querySelectorAll('[data-st]').forEach(sel => { sel.dataset.prev = sel.value; sel.onchange = async () => {
       const v = sel.value;
@@ -762,7 +763,7 @@ async function viewAppts(){
       try { const x = await api('setApptStatus', { ref: sel.dataset.st, status: v, engineer }); sel.dataset.prev = v; sel.className = 'status-sel ' + stClass(v);
         const a = byRef[sel.dataset.st]; a.status = v; if (x.order) a.order = x.order; if (x.engineer) a.engineer = x.engineer;
         if (x.portal && x.portal.fileNo) a.fileNo = x.portal.fileNo;
-        if (x.portal && x.portal.existing && !x.portal.already) { portalExistsPopup(a, x); viewAppts(); return; }
+        if (x.portal && x.portal.existing && !x.portal.already && !x.portal.followup) { portalExistsPopup(a, x); viewAppts(); return; }
         toastAction(x.order || x.portal || x.engineer ? ['اتسجل الحضور', x.order ? `الطلب \u2068${x.order}\u2069` : '', x.portal ? portalMsg(x.portal) : '', x.engineer && !x.order && !x.portal ? 'المهندس: ' + x.engineer : ''].filter(Boolean).join(' — ') : 'اتحفظت الحالة', 'ابعت للمريض واتساب', () => waAppt(a));
         if (x.order || x.portal || x.engineer) viewAppts(); }
       catch (e) { if (e.message !== 'AUTH') toast(e.message); sel.value = sel.dataset.prev; }
