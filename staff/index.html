@@ -383,9 +383,9 @@ function portalExistsPopup(a, x){
       <div class="name" style="font-size:16px">${esc(p.name || (a ? a.name : ''))}</div>
       <div class="muted">رقم الملف <b dir="ltr">${esc(p.fileNo)}</b></div></div>
     <p class="muted" style="font-size:13.5px;margin:0 0 14px">✅ مش هيتعمل فولدر جديد في البورتال. الحضور اتسجل في المواعيد واللوحة عادي${x.order ? `، والطلب <b dir="ltr">${esc(x.order)}</b>` : ''}${x.engineer ? ` — المهندس: ${esc(x.engineer)}` : ''}.</p>
-    <div class="grid2"><button class="btn ghost" id="pxWa">ابعت للمريض واتساب</button><button class="btn" id="pxOk">تمام</button></div>`);
+    <div class="grid2">${a && a.phone ? '<button class="btn ghost" id="pxWa">ابعت للمريض واتساب</button>' : ''}<button class="btn" id="pxOk" ${a && a.phone ? '' : 'style="grid-column:1/-1"'}>تمام</button></div>`);
   s.querySelector('#pxOk').onclick = closeModal;
-  s.querySelector('#pxWa').onclick = () => { closeModal(); if (a) waAppt(a); };
+  if (s.querySelector('#pxWa')) s.querySelector('#pxWa').onclick = () => { closeModal(); if (a) waAppt(a); };
 }
 const portalMsg = p => !p ? '' : p.error ? '⚠️ ملف البورتال ما اتعملش: ' + p.error : p.existing ? `العميل ليه ملف في البورتال \u2068${p.fileNo}\u2069` : `اتعمل ملف في البورتال \u2068${p.fileNo}\u2069`;
 async function pub(action, data = {}){ const r = await fetch(API_URL, { method:'POST', body: JSON.stringify({ action, ...data }) }); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'حصل خطأ'); return j; }
@@ -464,6 +464,8 @@ async function newApptForm(pre){
   s.querySelector('#b_date').onchange = loadSlots; loadSlots();
   const v = id => (s.querySelector('#' + id) || {}).value || '';
   const setv = (id, val) => { const el = s.querySelector('#' + id); if (el && val) el.value = val; };
+  const fromRef = pre && !pre.phone ? pre.ref : '';   // الموظف مش شايف رقم الحالة: السيرفر بياخده من الحجز القديم
+  if (fromRef) { const ph = s.querySelector('#b_phone'); ph.disabled = true; ph.placeholder = 'رقم الحالة متسجل (مخفي)'; }
   if (pre) { setv('b_name', pre.name); setv('b_phone', pre.phone); setv('b_nid', pre.nationalId); setv('b_guard', pre.guardian);
     setv('b_org', pre.orgId); setv('b_level', pre.level); setv('b_type', FOLLOWUP); }
   const info = () => { s.querySelector('#b_info').textContent = v('b_type') === FOLLOWUP
@@ -472,14 +474,14 @@ async function newApptForm(pre){
   s.querySelector('#b_type').onchange = info; info();
   s.querySelector('#b_go').onclick = async () => {
     const b = s.querySelector('#b_go'), err = s.querySelector('#b_err'); err.classList.add('hidden');
-    if (!v('b_name').trim() || !v('b_phone').trim()) { err.textContent = 'اكتب الاسم والموبايل'; err.classList.remove('hidden'); return; }
+    if (!v('b_name').trim() || (!v('b_phone').trim() && !fromRef)) { err.textContent = 'اكتب الاسم والموبايل'; err.classList.remove('hidden'); return; }
     if (!v('b_time')) { err.textContent = 'اختار يوم فيه مواعيد'; err.classList.remove('hidden'); return; }
     if (!(await phoneCheck())) return;
     const x = SLOTS[v('b_time')];
     if (x && x.booked.length && !force) { force = await takenPopup(x.time, x.booked); if (!force) return; }
     busy(b, true);
     try { const r = await api('createAppt', { name: v('b_name'), phone: v('b_phone'), date: v('b_date'), time: v('b_time'), type: v('b_type'), level: v('b_level'),
-        nationalId: v('b_nid'), guardian: v('b_guard'), orgId: v('b_org'), notes: v('b_notes'), force });
+        nationalId: v('b_nid'), guardian: v('b_guard'), orgId: v('b_org'), notes: v('b_notes'), force, fromRef });
       closeModal(); toast(`اتعمل الحجز \u2068${r.ref}\u2069`); { const [f0, t0] = rangeFor(); if (r.date < f0 || r.date > t0) AR = { start: r.date }; } viewAppts(); }
     catch (e) {
       busy(b, false);
@@ -683,7 +685,7 @@ async function viewAppts(){
     let html = types.length > 1 ? `<div class="tlegend">${types.map(t => `<span style="${tVars(t)}">${esc(t)}</span>`).join('')}</div>` : '', day = '', list = r.appts;
     const td = toYmd(new Date());
     const card = a => `<div class="card appt ${a.type ? 'tc' : ''}" data-ref="${esc(a.ref)}" style="${tVars(a.type)}"><div class="time">${fmtTime(a.time)}<small>${ampm(a.time)}</small></div><div class="body">
-        <div class="name">${esc(a.name)}</div>
+        <div class="name">${esc(a.name)}</div>${a.phone && can('appts.phone') ? `<a class="tel" href="tel:${esc(a.phone)}">${esc(a.phone)}</a>` : ''}
         <div class="meta"><span class="pill ${a.type ? 'tp' : ''}">${a.type === FOLLOWUP ? '🔁 ' : ''}${esc(a.type||'—')}</span>${a.level?`<span class="pill blue">${esc(a.level)}</span>`:''}${a.order?`<span class="pill teal">طلب ${esc(a.order)}</span>`:''}${a.fileNo?`<span class="pill file">📁 ملف <span dir="ltr">${esc(a.fileNo)}</span></span>`:''}${a.org?`<span class="pill">🏢 ${esc(a.org)}</span>`:''}${a.engineer?(can('appts.status') && a.status === 'تم الحضور' ? `<button class="pill eng" data-eng="${esc(a.ref)}" title="تغيير المهندس">👷 ${esc(a.engineer)} ✎</button>` : `<span class="pill eng">👷 ${esc(a.engineer)}</span>`):''}</div>
         ${a.status === 'تم الحضور' && a.type !== FOLLOWUP && can('appts.create') ? `<button class="btn ghost sm" data-fu="${esc(a.ref)}" style="margin-top:6px">🔁 حجز متابعة</button>` : ''}
         ${a.status === 'تم الحضور' && !a.fileNo && a.type !== FOLLOWUP && can('appts.status') ? `<button class="btn ghost sm" data-pr="${esc(a.ref)}" style="margin-top:6px">📁 ملف البورتال ما اتعملش، حاول تاني</button>` : ''}
@@ -692,7 +694,7 @@ async function viewAppts(){
         <div class="row" style="margin-top:6px">
           ${can('appts.status') ? `<select class="status-sel ${stClass(a.status)}" data-st="${esc(a.ref)}">${r.statuses.map(s => `<option ${s===a.status?'selected':''}>${esc(s)}</option>`).join('')}</select>` : `<span class="pill">${esc(a.status||'—')}</span>`}
           ${a.photos && can('photos.view') ? `<button class="btn ghost sm" data-ph="${esc(a.ref)}">📷 الصور (${nf.format(a.photos)})</button>` : ''}
-          <button class="btn ghost sm wa" data-wa="${esc(a.ref)}">${WA_ICON}واتساب</button>
+          ${a.phone ? `<button class="btn ghost sm wa" data-wa="${esc(a.ref)}">${WA_ICON}واتساب</button>` : ''}
         </div></div></div>`;
     // كل أيام الأسبوع المعروض، حتى الفاضية
     let cols = []; for (let i = 0; i < 7; i++) cols.push(addDay(from, i));
